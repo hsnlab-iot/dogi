@@ -93,7 +93,7 @@ services:
     group_add:
       - "${AUDIO_GID:-29}"
     volumes:
-      - ./microphone/models/openwakeword:/models/openwakeword:ro
+      - ./microphone/models/openwakeword:/models/openwakeword
       - ./assets/eyes:/assets/eyes:ro
     depends_on:
       eye-display:

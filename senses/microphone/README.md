@@ -28,7 +28,7 @@ The [`../.env.example`](../.env.example) template is used by Compose. Store your
 | `OLLAMA_MODEL` | `gemma4:e4b` | Ollama model for response JSON |
 | `VOICE_ALSA_DEVICE` | `plughw:CARD=MAX98357A,DEV=0` | ALSA output used by `voice_client.py` |
 
-The custom wake model is bind-mounted read-only from `models/openwakeword/`. Eye assets are mounted at `/assets/eyes`; the manifest is `eye_expressions.json`, and each `eyes.<name>.animation` path is relative to that directory.
+The custom wake model is bind-mounted from `models/openwakeword/`. This mount is writable because openWakeWord downloads its required feature models (such as the embedding and melspectrogram models) into the same directory on first startup; the files persist on the host for subsequent starts. Eye assets are mounted read-only at `/assets/eyes`; the manifest is `eye_expressions.json`, and each `eyes.<name>.animation` path is relative to that directory.
 
 ## Run and Diagnose
 
