@@ -6,11 +6,11 @@ The microphone service owns the listen-to-reaction path: ALSA capture, local wak
 
 1. `listen.py` reads 16 kHz mono frames from the configured ALSA capture device.
 2. `openwakeword` evaluates the model selected by `WAKE_WORD`. Compose defaults to `hey_jarvis`; a custom ONNX path is also supported. The default score threshold is `0.5`.
-3. After wake, the service calls `POST /wake` on the eye-model API and records one utterance. Recording ends after `0.8` seconds of silence, at an 8-second maximum; it waits up to 4 seconds for speech to start.
+3. After wake, the service calls `POST /wake` on the eye-model API and records one utterance. Recording ends after `0.8` seconds of silence, at an 8-second maximum; it waits up to 4 seconds for speech to start. It then calls `/idle` to stop the animation before transcription or Ollama processing starts. Set `EYE_WAKE_ANIMATION=0` to disable these wake/idle calls while retaining final emotion eyes and bark playback.
 4. Gemini uploads the WAV file for verbatim transcription, defaulting to Hungarian (`hu-HU`), then deletes the uploaded file.
 5. `connector.py` sends the transcript and emotions shared by the eye and bark manifests to Ollama's `/api/chat` endpoint. The structured response contains exactly one field, such as `{"emotion": "happy"}`.
 6. `reaction_dispatch.py` uses that emotion to load the matching GIF and prerecorded WAV. It posts the GIF to the eye display and launches `voice_client.py --wav` to play the bark with `VOLUME` scaling. No speech is generated and no TTS server is required.
-7. The listener calls `/idle` to stop the wake animation and returns to wake-word detection.
+7. The listener resets the detector and returns to wake-word detection.
 
 ## Configuration
 
@@ -20,6 +20,7 @@ The [`../.env.example`](../.env.example) template is used by Compose. Store your
 | --- | --- | --- |
 | `MIC_ALSA_DEVICE` | `plughw:3,0` | ALSA input device inside the container |
 | `WAKE_WORD` | `hey_jarvis` | Wake model path/name in Compose |
+| `EYE_WAKE_ANIMATION` | `1` | Set to `0` to disable the wake animation for interference testing |
 | `STT_ENGINE` | `gemini` | Transcription backend (`gemini`, `google`, or `local`) |
 | `LANGUAGE` | `hu` | Spoken language |
 | `GEMINI_API_KEY` | Required by default | Gemini authentication |

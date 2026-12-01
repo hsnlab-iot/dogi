@@ -345,6 +345,9 @@ def main():
         whisper_model = WhisperModel(args.model, device="cpu", compute_type="int8")
 
     capture = start_capture(args.device)
+    animate_wake = os.getenv("EYE_WAKE_ANIMATION", "1").strip().lower() not in (
+        "0", "false", "no", "off"
+    )
     print(
         "Listening for {!r} on ALSA device {!r}. Press Ctrl+C to stop."
         .format(args.wake_word, args.device),
@@ -359,15 +362,20 @@ def main():
                 continue
 
             print("Wake word detected; listening...", flush=True)
-            notify_eye(args.eye_url, "wake", args.eye_timeout)
+            if animate_wake:
+                notify_eye(args.eye_url, "wake", args.eye_timeout)
             try:
-                audio_bytes = capture_utterance(
-                    capture,
-                    args.silence_rms,
-                    args.end_silence,
-                    args.max_utterance,
-                    args.command_timeout,
-                )
+                try:
+                    audio_bytes = capture_utterance(
+                        capture,
+                        args.silence_rms,
+                        args.end_silence,
+                        args.max_utterance,
+                        args.command_timeout,
+                    )
+                finally:
+                    if animate_wake:
+                        notify_eye(args.eye_url, "idle", args.eye_timeout)
                 if not audio_bytes:
                     print("No speech detected.", flush=True)
                 else:
@@ -399,7 +407,6 @@ def main():
                     finally:
                         temp_path.unlink(missing_ok=True)
             finally:
-                notify_eye(args.eye_url, "idle", args.eye_timeout)
                 detector.reset()
 
             if args.once:

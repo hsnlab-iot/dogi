@@ -181,6 +181,67 @@ class ReactionTests(unittest.TestCase):
         self.assertFalse(Path(playback.call_args.args[0]).exists())
 
 
+class ListenerLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self.events = []
+        self.detector = MagicMock()
+        self.detector.predict.return_value = {"hey_jarvis": 1.0}
+        self.capture = MagicMock()
+        self.recording = MagicMock(side_effect=lambda *args: self.events.append("capture") or b"audio")
+        self.ollama = MagicMock(side_effect=lambda *args: self.events.append("ollama") or {"emotion": "happy"})
+        arguments = patch("sys.argv", ["listen.py", "--once", "--engine", "gemini"])
+        arguments.start()
+        self.addCleanup(arguments.stop)
+        environment = patch.dict(os.environ, {"EYE_WAKE_ANIMATION": "1"})
+        environment.start()
+        self.addCleanup(environment.stop)
+        functions = patch.multiple(
+            listen,
+            load_wake_detector=MagicMock(return_value=(self.detector, "hey_jarvis")),
+            start_capture=MagicMock(return_value=self.capture),
+            read_frame=MagicMock(return_value=b"\0\0" * 1280),
+            notify_eye=MagicMock(side_effect=lambda url, action, timeout: self.events.append(action)),
+            capture_utterance=self.recording,
+            write_wav=MagicMock(),
+            transcribe_gemini=MagicMock(side_effect=lambda *args: self.events.append("transcribe") or "Good dog!"),
+            create_reaction=self.ollama,
+            dispatch_reaction=MagicMock(side_effect=lambda *args: self.events.append("dispatch")),
+        )
+        functions.start()
+        self.addCleanup(functions.stop)
+
+    def test_animation_stops_before_transcription_and_ollama(self):
+        listen.main()
+        self.assertEqual(self.events, ["wake", "capture", "idle", "transcribe", "ollama", "dispatch"])
+        self.detector.reset.assert_called_once()
+        self.capture.terminate.assert_called_once()
+
+    def test_animation_can_be_disabled_without_disabling_reaction(self):
+        with patch.dict(os.environ, {"EYE_WAKE_ANIMATION": "0"}):
+            listen.main()
+        self.assertEqual(self.events, ["capture", "transcribe", "ollama", "dispatch"])
+
+    def test_capture_failure_still_stops_animation(self):
+        self.recording.side_effect = RuntimeError("capture failed")
+        with self.assertRaisesRegex(SystemExit, "capture failed"):
+            listen.main()
+        self.assertEqual(self.events, ["wake", "idle"])
+        self.detector.reset.assert_called_once()
+        self.capture.terminate.assert_called_once()
+
+    def test_ollama_timeout_happens_after_animation_stops(self):
+        self.ollama.side_effect = RuntimeError("Ollama timed out")
+        listen.main()
+        self.assertEqual(self.events, ["wake", "capture", "idle", "transcribe"])
+        self.detector.reset.assert_called_once()
+
+    def test_no_speech_still_stops_animation(self):
+        self.recording.side_effect = lambda *args: self.events.append("capture") or b""
+        listen.main()
+        self.assertEqual(self.events, ["wake", "capture", "idle"])
+        self.ollama.assert_not_called()
+
+
 class GeminiTranscriptionTests(unittest.TestCase):
     def setUp(self):
         self.genai = types.ModuleType("google.genai")

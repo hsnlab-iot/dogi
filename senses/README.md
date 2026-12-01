@@ -21,7 +21,7 @@ flowchart LR
 3. Gemini transcribes the audio. The default language is Hungarian (`hu` / `hu-HU`), and the uploaded audio file is deleted after transcription.
 4. The connector sends the transcript and emotions available in both manifests to Ollama. The response contains only one field, for example `{"emotion": "happy"}`; no speech is generated.
 5. The dispatcher uses the same emotion key in `assets/eyes/eye_expressions.json` and `assets/barks/barks.json`. It posts the selected GIF to the SPI display service, then runs `voice_client.py --wav` to play the matching local WAV through ALSA at the configured `VOLUME`.
-6. The eye-model API's `/idle` endpoint stops its wake animation after the utterance flow.
+6. The wake animation is stopped through `/idle` immediately after speech capture, before transcription and Ollama processing. Set `EYE_WAKE_ANIMATION=0` in `senses/.env` to disable the wake animation while retaining final emotion eyes and bark playback.
 
 ## Services
 
