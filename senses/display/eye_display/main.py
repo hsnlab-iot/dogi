@@ -180,19 +180,78 @@ class GC9A01A:
         self.blk.close()
 
 
+class AnimationPlayer:
+    def __init__(self, display):
+        self.display = display
+        self.condition = threading.Condition()
+        self.frames = ()
+        self.generation = 0
+        self.closed = False
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def replace(self, frames):
+        frames = tuple(frames)
+        if not frames:
+            raise ValueError("Animation has no frames")
+        with self.condition:
+            self.frames = frames
+            self.generation += 1
+            self.condition.notify_all()
+
+    def close(self):
+        with self.condition:
+            self.closed = True
+            self.condition.notify_all()
+        self.thread.join()
+
+    def run(self):
+        while True:
+            with self.condition:
+                self.condition.wait_for(lambda: self.closed or self.frames)
+                if self.closed:
+                    return
+                frames = self.frames
+                generation = self.generation
+            for frame, duration in frames:
+                with self.condition:
+                    if self.closed:
+                        return
+                    if generation != self.generation:
+                        break
+                    started = time.monotonic()
+                    try:
+                        self.display.display(frame)
+                    except Exception as exc:
+                        print("Could not render display frame: {}".format(exc), flush=True)
+                        self.frames = ()
+                        break
+                    remaining = max(0, duration - (time.monotonic() - started))
+                    self.condition.wait_for(
+                        lambda: self.closed or generation != self.generation,
+                        timeout=remaining if len(frames) > 1 else None,
+                    )
+
+
 lcd = None
+player = None
 
 DISPLAY_LOCK = threading.Lock()
 
 class DisplayHandler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        if self.path == "/health":
-            body = b'{"status":"ok"}'
+    def send_json(self, body):
+        try:
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
+
+    def do_GET(self):
+        if self.path == "/health":
+            self.send_json(b'{"status":"ok"}')
             return
         self.send_error(404)
 
@@ -207,28 +266,19 @@ class DisplayHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            image = Image.open(io.BytesIO(self.rfile.read(length)))
             with DISPLAY_LOCK:
-                frame_count = getattr(image, "n_frames", 1)
-                for frame_index in range(frame_count):
-                    frame_started = time.monotonic()
-                    image.seek(frame_index)
-                    lcd.display(circular_frame(image.convert("RGB")))
-                    if frame_index + 1 < frame_count:
-                        frame_duration = max(20, int(image.info.get("duration", 80))) / 1000.0
-                        remaining = frame_duration - (time.monotonic() - frame_started)
-                        if remaining > 0:
-                            time.sleep(remaining)
+                with Image.open(io.BytesIO(self.rfile.read(length))) as image:
+                    frames = []
+                    for frame_index in range(getattr(image, "n_frames", 1)):
+                        image.seek(frame_index)
+                        duration = max(20, int(image.info.get("duration", 80))) / 1000.0
+                        frames.append((circular_frame(image.convert("RGB")), duration))
+                player.replace(frames)
         except Exception as exc:
             self.send_error(400, str(exc))
             return
 
-        body = b'{"status":"displayed"}'
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        self.send_json(b'{"status":"displayed"}')
 
     def log_message(self, fmt, *args):
         print("%s - %s" % (self.address_string(), fmt % args))
@@ -242,10 +292,11 @@ def circular_frame(image):
 
 
 def main():
-    global lcd
+    global lcd, player
     lcd = GC9A01A()
     lcd.set_brightness(BRIGHTNESS)
     lcd.clear()
+    player = AnimationPlayer(lcd)
 
     server = ThreadingHTTPServer(("0.0.0.0", 8090), DisplayHandler)
     print("Dogzilla eye display listening on port 8090", flush=True)
@@ -255,6 +306,7 @@ def main():
         pass
     finally:
         server.server_close()
+        player.close()
         lcd.clear()
         lcd.close()
 

@@ -243,9 +243,9 @@ class ListenerLifecycleTests(unittest.TestCase):
         self.events.append(event)
         return result
 
-    def test_animation_stops_before_transcription_and_ollama(self):
+    def test_animation_runs_until_emotion_is_ready(self):
         listen.main()
-        self.assertEqual(self.events, ["wake", "capture", "idle", "transcribe", "ollama", "dispatch"])
+        self.assertEqual(self.events, ["wake", "capture", "transcribe", "ollama", "idle", "dispatch"])
         self.detector.reset.assert_called_once()
         self.capture.terminate.assert_called_once()
 
@@ -262,10 +262,10 @@ class ListenerLifecycleTests(unittest.TestCase):
         self.detector.reset.assert_called_once()
         self.capture.terminate.assert_called_once()
 
-    def test_ollama_timeout_happens_after_animation_stops(self):
+    def test_ollama_timeout_stops_animation_during_cleanup(self):
         self.ollama.side_effect = RuntimeError("Ollama timed out")
         listen.main()
-        self.assertEqual(self.events, ["wake", "capture", "idle", "transcribe"])
+        self.assertEqual(self.events, ["wake", "capture", "transcribe", "idle"])
         self.detector.reset.assert_called_once()
 
     def test_no_speech_still_stops_animation(self):

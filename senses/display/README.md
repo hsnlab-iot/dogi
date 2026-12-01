@@ -11,7 +11,9 @@ Both services are part of the [`../docker-compose.yaml`](../docker-compose.yaml)
 
 The canonical manifest is [`../assets/eyes/eye_expressions.json`](../assets/eyes/eye_expressions.json). It maps expression names such as `happy`, `thinking`, or `waiting` to animation and still image paths. Paths are relative to `senses/assets/eyes/`.
 
-The microphone's reaction dispatcher reads the selected animation and sends the GIF bytes to `POST http://eye-display:8090/display`. The display bridge iterates the GIF frames until the animation finishes. The manifest is mounted read-only into the microphone container at `/assets/eyes`.
+The microphone's reaction dispatcher reads the selected animation and sends the GIF bytes to `POST http://eye-display:8090/display`. A single background display worker loops the GIF until a new image or GIF replaces it. Static images remain visible without repeated redraws. The request returns after scheduling the image, without waiting for an animation cycle. The manifest is mounted read-only into the microphone container at `/assets/eyes`.
+
+On a new wake word, wake-animation frames replace the previous emotion. The wake animation continues through recording, transcription, and Ollama processing. Once an emotion is available, the listener stops the wake sender before posting the emotion GIF, preventing late wake frames from overwriting the selected emotion. That GIF keeps looping while the listener waits for the next wake word.
 
 ## APIs
 
@@ -33,7 +35,7 @@ The microphone's reaction dispatcher reads the selected animation and sends the 
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
 | `/health` | GET | Confirm the display server responds |
-| `/display` | POST | Draw an image from the raw request body; GIF animation is supported |
+| `/display` | POST | Replace the current display with an image or continuously looping GIF |
 
 The API is intended for services on the Compose network. Exposed host ports are available for diagnostics and the eye-model web UI.
 
@@ -47,3 +49,9 @@ docker compose -f senses/docker-compose.yaml --env-file senses/.env logs -f eye-
 ```
 
 If the eye-model API is healthy but the physical display is blank, check the `eye-display` health endpoint, SPI/GPIO wiring and device permissions. If a selected expression fails, confirm that its manifest entry has an `animation` path and that the corresponding GIF exists under `senses/assets/eyes/`.
+
+Run the hardware-independent display tests from the `dogi` root:
+
+```sh
+python -m unittest discover -s senses/display/eye_display -p test_display.py -v
+```

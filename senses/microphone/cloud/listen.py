@@ -376,20 +376,17 @@ def main():
                 continue
 
             print("Wake word detected; listening...", flush=True)
+            wake_active = animate_wake
             if animate_wake:
                 notify_eye(args.eye_url, "wake", args.eye_timeout)
             try:
-                try:
-                    audio_bytes = capture_utterance(
-                        capture,
-                        args.silence_rms,
-                        args.end_silence,
-                        args.max_utterance,
-                        args.command_timeout,
-                    )
-                finally:
-                    if animate_wake:
-                        notify_eye(args.eye_url, "idle", args.eye_timeout)
+                audio_bytes = capture_utterance(
+                    capture,
+                    args.silence_rms,
+                    args.end_silence,
+                    args.max_utterance,
+                    args.command_timeout,
+                )
                 if not audio_bytes:
                     print("No speech detected.", flush=True)
                 else:
@@ -417,12 +414,17 @@ def main():
                                     ),
                                     flush=True,
                                 )
+                                if wake_active:
+                                    notify_eye(args.eye_url, "idle", args.eye_timeout)
+                                    wake_active = False
                                 dispatch_reaction(reaction)
                             except (RuntimeError, ValueError) as exc:
                                 print("Could not create Dogi response: {}".format(exc), flush=True)
                     finally:
                         temp_path.unlink(missing_ok=True)
             finally:
+                if wake_active:
+                    notify_eye(args.eye_url, "idle", args.eye_timeout)
                 detector.reset()
 
             if args.once:
