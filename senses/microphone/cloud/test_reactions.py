@@ -289,11 +289,22 @@ class ListenerLifecycleTests(unittest.TestCase):
             listen.main()
         self.assertEqual(self.events, ["capture", "transcribe", "ollama", "dispatch"])
 
+    def test_stage_logs_identify_where_processing_waits(self):
+        with patch("builtins.print") as output:
+            listen.main()
+        messages = [str(call.args[0]) for call in output.call_args_list]
+        stages = [
+            "Recording finished:", "Transcribing with gemini...",
+            "Transcription finished in", "Waiting for Ollama emotion...",
+            "Ollama finished in",
+        ]
+        positions = [next(index for index, message in enumerate(messages) if message.startswith(stage)) for stage in stages]
+        self.assertEqual(positions, sorted(positions))
+
     def test_capture_failure_still_stops_animation(self):
         self.recording.side_effect = RuntimeError("capture failed")
-        with self.assertRaisesRegex(SystemExit, "capture failed"):
-            listen.main()
-        self.assertEqual(self.events, ["wake", "idle"])
+        listen.main()
+        self.assertEqual(self.events, ["wake", "idle", "static_waiting"])
         self.detector.reset.assert_called_once()
         self.capture.terminate.assert_called_once()
 
@@ -338,12 +349,38 @@ class ListenerLifecycleTests(unittest.TestCase):
 
     def test_capture_is_closed_after_transcription_failure(self):
         listen.transcribe_gemini.side_effect = RuntimeError("transcription failed")
-        with self.assertRaisesRegex(SystemExit, "transcription failed"):
-            listen.main()
+        listen.main()
         self.capture.terminate.assert_called_once()
         self.capture.stdout.close.assert_called_once()
         self.capture.stderr.close.assert_called_once()
         listen.start_capture.assert_called_once()
+
+    def test_transcription_timeout_returns_to_wake_listening(self):
+        arguments = listen.parse_args()
+        arguments.once = False
+        next_capture = MagicMock()
+        listen.start_capture.side_effect = [self.capture, next_capture]
+        listen.read_frame.side_effect = [b"\0\0" * 1280, KeyboardInterrupt()]
+        listen.transcribe_gemini.side_effect = TimeoutError("STT timeout")
+        with patch.object(listen, "parse_args", return_value=arguments):
+            listen.main()
+        self.assertEqual(listen.start_capture.call_count, 2)
+        self.assertEqual(self.events, ["wake", "capture", "idle", "static_waiting"])
+        self.ollama.assert_not_called()
+        next_capture.terminate.assert_called_once()
+
+    def test_stalled_recording_reopens_capture(self):
+        arguments = listen.parse_args()
+        arguments.once = False
+        next_capture = MagicMock()
+        listen.start_capture.side_effect = [self.capture, next_capture]
+        listen.read_frame.side_effect = [b"\0\0" * 1280, KeyboardInterrupt()]
+        self.recording.side_effect = TimeoutError("Microphone audio stalled")
+        with patch.object(listen, "parse_args", return_value=arguments):
+            listen.main()
+        self.capture.terminate.assert_called_once()
+        self.assertEqual(listen.start_capture.call_count, 2)
+        self.assertEqual(self.events, ["wake", "idle", "static_waiting"])
 
     def test_unresponsive_capture_is_killed_and_pipes_closed(self):
         self.capture.wait.side_effect = [listen.subprocess.TimeoutExpired("arecord", 2), None]
@@ -352,6 +389,35 @@ class ListenerLifecycleTests(unittest.TestCase):
         self.assertEqual(self.capture.wait.call_count, 2)
         self.capture.stdout.close.assert_called_once()
         self.capture.stderr.close.assert_called_once()
+
+
+class MicrophoneReadTests(unittest.TestCase):
+    def test_silent_pipe_times_out_without_blocking_read(self):
+        capture = MagicMock()
+        with patch.dict(os.environ, {"CAPTURE_READ_TIMEOUT": "2"}):
+            with patch.object(listen.select, "select", return_value=([], [], [])):
+                with self.assertRaisesRegex(TimeoutError, "Microphone audio stalled"):
+                    listen.read_frame(capture)
+        capture.stdout.read.assert_not_called()
+        capture.stderr.read.assert_not_called()
+
+    def test_partial_frame_cannot_wait_forever(self):
+        capture = MagicMock()
+        capture.stdout.read.return_value = b"\0" * 8
+        ready = ([capture.stdout], [], [])
+        with patch.object(listen.select, "select", side_effect=[ready, ([], [], [])]):
+            with self.assertRaisesRegex(TimeoutError, "Microphone audio stalled"):
+                listen.read_frame(capture)
+        capture.stdout.read.assert_called_once()
+
+    def test_eof_does_not_block_reading_stderr_of_running_process(self):
+        capture = MagicMock()
+        capture.stdout.read.return_value = b""
+        capture.poll.return_value = None
+        with patch.object(listen.select, "select", return_value=([capture.stdout], [], [])):
+            with self.assertRaisesRegex(RuntimeError, "ALSA capture stopped"):
+                listen.read_frame(capture)
+        capture.stderr.read.assert_not_called()
 
 
 class SpeechSensitivityTests(unittest.TestCase):
@@ -435,6 +501,13 @@ class GeminiTranscriptionTests(unittest.TestCase):
         )
         self.client.files.delete.assert_called_once_with(name=self.audio.name)
         self.client.close.assert_called_once()
+
+    def test_transcription_requests_use_timeout_without_automatic_retries(self):
+        with patch.dict(os.environ, {"STT_TIMEOUT": "25"}):
+            listen.transcribe_gemini("speech.wav", "hu", "gemini-3.5-transcribe")
+        options = self.genai.Client.call_args.kwargs["http_options"]
+        self.assertEqual(options["timeout"], 25000)
+        self.assertEqual(options["retry_options"], {"attempts": 1})
 
     def test_failed_request_still_deletes_upload_and_closes(self):
         self.client.interactions.create.side_effect = RuntimeError("rejected")

@@ -7,10 +7,12 @@ import math
 import json
 import os
 from pathlib import Path
+import select
 from statistics import median
 
 import subprocess
 import tempfile
+import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 import wave
@@ -165,12 +167,25 @@ def stop_capture(capture):
 
 
 def read_frame(capture):
+    timeout = float(os.getenv("CAPTURE_READ_TIMEOUT", "5"))
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("CAPTURE_READ_TIMEOUT must be a positive finite number")
+    deadline = time.monotonic() + timeout
     chunks = bytearray()
     while len(chunks) < DEVICE_FRAME_BYTES:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not select.select([capture.stdout], [], [], remaining)[0]:
+            raise TimeoutError(
+                "Microphone audio stalled: no complete frame within {}s; check ALSA capture"
+                .format(timeout)
+            )
         chunk = capture.stdout.read(DEVICE_FRAME_BYTES - len(chunks))
         if not chunk:
             code = capture.poll()
-            details = capture.stderr.read().decode("utf-8", errors="replace").strip()
+            details = (
+                capture.stderr.read().decode("utf-8", errors="replace").strip()
+                if code is not None else ""
+            )
             raise RuntimeError(
                 "ALSA capture stopped{}{}; check the device name and capture support"
                 .format(
@@ -197,7 +212,8 @@ def capture_utterance(capture, silence_rms, end_silence, max_utterance, command_
     ambient_rms = median(frame_rms(frame) for frame in pre_roll)
     speech_threshold = max(silence_rms, int(ambient_rms * 1.8))
     print(
-        "Speech RMS threshold: {} (ambient: {:.0f})".format(speech_threshold, ambient_rms),
+        "Speech RMS threshold: {} (ambient: {:.0f}); waiting up to {}s for speech"
+        .format(speech_threshold, ambient_rms, command_timeout),
         flush=True,
     )
 
@@ -212,6 +228,7 @@ def capture_utterance(capture, silence_rms, end_silence, max_utterance, command_
         frame = read_frame(capture)
         if frame_rms(frame) >= speech_threshold:
             if not speech_started:
+                print("Speech detected; recording up to {}s.".format(max_utterance), flush=True)
                 frames.extend(pre_roll)
             speech_started = True
             frames.append(frame)
@@ -273,7 +290,9 @@ def transcribe_google(path, language):
         enable_automatic_punctuation=True,
         model="latest_short",
     )
-    response = client.recognize(config=config, audio=audio)
+    response = client.recognize(
+        config=config, audio=audio, timeout=float(os.getenv("STT_TIMEOUT", "60")), retry=None
+    )
     return " ".join(result.alternatives[0].transcript for result in response.results).strip()
 
 
@@ -292,11 +311,17 @@ def transcribe_gemini(path, language, model_name):
     language_code = "hu-HU" if language.lower() in ("hu", "hu-hu") else language
     client = genai.Client(
         api_key=api_key,
-        http_options={"api_version": "v1beta"},
+        http_options={
+            "api_version": "v1beta",
+            "timeout": int(float(os.getenv("STT_TIMEOUT", "60")) * 1000),
+            "retry_options": {"attempts": 1},
+        },
     )
     audio_file = None
     try:
+        print("Gemini: uploading recorded audio...", flush=True)
         audio_file = client.files.upload(file=str(path))
+        print("Gemini: upload complete; waiting for transcription...", flush=True)
         interaction = client.interactions.create(
             model=model_name,
             input=[{
@@ -375,10 +400,11 @@ def main():
 
             print("Wake word detected; listening...", flush=True)
             wake_active = animate_wake
-            no_speech = False
+            waiting_fallback = False
             if animate_wake:
                 notify_eye(args.eye_url, "wake", args.eye_timeout)
             try:
+                recording_started = time.monotonic()
                 audio_bytes = capture_utterance(
                     capture,
                     args.silence_rms,
@@ -386,9 +412,14 @@ def main():
                     args.max_utterance,
                     args.command_timeout,
                 )
+                print(
+                    "Recording finished: {:.2f}s of audio, {:.2f}s elapsed."
+                    .format(len(audio_bytes) / (SAMPLE_RATE * 2), time.monotonic() - recording_started),
+                    flush=True,
+                )
                 if not audio_bytes:
                     print("No speech detected.", flush=True)
-                    no_speech = True
+                    waiting_fallback = True
                 else:
                     stop_capture(capture)
                     capture = None
@@ -396,6 +427,8 @@ def main():
                         temp_path = Path(temp.name)
                     try:
                         write_wav(audio_bytes, temp_path)
+                        transcription_started = time.monotonic()
+                        print("Transcribing with {}...".format(args.engine), flush=True)
                         if args.engine == "google":
                             transcript = transcribe_google(temp_path, args.language)
                         elif args.engine == "gemini":
@@ -404,11 +437,21 @@ def main():
                             )
                         else:
                             transcript = transcribe_local(temp_path, whisper_model, args.language)
+                        print(
+                            "Transcription finished in {:.2f}s."
+                            .format(time.monotonic() - transcription_started), flush=True,
+                        )
                         transcript = transcript.strip()
                         print("Transcript: {}".format(transcript or "(no speech recognized)"), flush=True)
                         if transcript:
                             try:
+                                reaction_started = time.monotonic()
+                                print("Waiting for Ollama emotion...", flush=True)
                                 reaction = create_reaction(transcript)
+                                print(
+                                    "Ollama finished in {:.2f}s."
+                                    .format(time.monotonic() - reaction_started), flush=True,
+                                )
                                 print(
                                     "Dogi response: {}".format(
                                         json.dumps(reaction, ensure_ascii=False)
@@ -422,13 +465,22 @@ def main():
                             except (RuntimeError, ValueError) as exc:
                                 print("Could not create Dogi response: {}".format(exc), flush=True)
                         else:
-                            no_speech = True
+                            waiting_fallback = True
                     finally:
                         temp_path.unlink(missing_ok=True)
+            except Exception as exc:
+                print(
+                    "Utterance failed ({}): {}. Returning to wake-word detection."
+                    .format(type(exc).__name__, exc), flush=True,
+                )
+                waiting_fallback = True
+                if capture is not None:
+                    stop_capture(capture)
+                    capture = None
             finally:
                 if wake_active:
                     notify_eye(args.eye_url, "idle", args.eye_timeout)
-                if no_speech:
+                if waiting_fallback:
                     display_waiting()
                 detector.reset()
 
