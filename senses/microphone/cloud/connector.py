@@ -68,22 +68,52 @@ def create_reaction(transcript):
         "additionalProperties": False,
     }
     system_prompt = (
-        "You are the personality controller for a friendly robot dog. "
-        "Read the Hungarian user transcript and choose exactly one emotion for the "
-        "dog's reaction. The same emotion selects both its eyes and its bark. "
+        "You select the emotion expressed by a robot dog's eyes and bark. "
+        "Understand Hungarian and English transcripts. Choose exactly one available emotion. "
+        "Priority rules: first follow an explicit request to act or feel a particular way; "
+        "otherwise reflect an emotion or state the user names or attributes to the dog, "
+        "or mirror the user's clearly expressed emotion. For example, being called sleepy "
+        "means sleepy, not happy; being called sad means sad, not a cheerful attempt to comfort. "
+        "Respect negation: do not select an emotion the user explicitly denies. "
+        "For multiple cues, prefer the last explicit positive request. "
+        "Only when there is no explicit emotion cue, infer a fitting reaction from context. "
+        "Use happy for praise or joy, not as a generic friendly default. "
+        "Use neutral when there is no clear emotional signal. "
+        "Never select a name outside the supplied schema. "
         "Do not generate speech or explanations. Return only JSON matching the "
         "supplied schema. Available emotions: {}"
     ).format(json.dumps(expression_catalog, ensure_ascii=False))
+    examples = [
+        ("álmos vagy", "sleepy"),
+        ("Be sleepy", "sleepy"),
+        ("Szomorú vagyok", "sad"),
+        ("Légy mérges!", "angry"),
+        ("Félek a vihartól", "scared"),
+        ("Ez aztán meglepetés!", "surprised"),
+        ("Jó kutyus, ügyes vagy!", "happy"),
+        ("Szeretlek", "love"),
+        ("Játsszunk, indulás!", "excited"),
+        ("Gondolkodj el rajta", "thinking"),
+        ("Várj rám", "waiting"),
+        ("Kacsints!", "wink"),
+        ("What time is it?", "neutral"),
+        ("Don't be sleepy. Be happy instead.", "happy"),
+    ]
+    messages = [{"role": "system", "content": system_prompt}]
+    for example, emotion in examples:
+        if emotion in allowed_names:
+            messages.extend([
+                {"role": "user", "content": example},
+                {"role": "assistant", "content": json.dumps({"emotion": emotion})},
+            ])
+    messages.append({"role": "user", "content": transcript})
     payload = {
         "model": os.getenv("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL),
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": transcript},
-        ],
+        "messages": messages,
         "format": response_schema,
         "stream": False,
         "think": False,
-        "options": {"temperature": 0.2, "num_predict": 64},
+        "options": {"temperature": 0, "num_predict": 64},
     }
     ollama_url = os.getenv("OLLAMA_URL", DEFAULT_OLLAMA_URL).rstrip("/")
     request = Request(

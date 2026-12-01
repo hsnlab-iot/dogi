@@ -47,6 +47,7 @@ class ReactionTests(unittest.TestCase):
         payload = json.loads(request.call_args.args[0].data)
         self.assertIs(payload["think"], False)
         self.assertEqual(payload["options"]["num_predict"], 64)
+        self.assertEqual(payload["options"]["temperature"], 0)
         schema = payload["format"]
         self.assertEqual(schema["required"], ["emotion"])
         self.assertEqual(set(schema["properties"]), {"emotion"})
@@ -56,6 +57,17 @@ class ReactionTests(unittest.TestCase):
         for emotion in schema["properties"]["emotion"]["enum"]:
             self.assertTrue((ASSETS / "eyes" / eyes[emotion]["animation"]).is_file())
             self.assertTrue((ASSETS / "barks" / sounds[emotion]["file"]).is_file())
+
+    def test_sleepy_cue_has_explicit_matching_example(self):
+        transcript = "\u00e1lmos vagy"
+        with patch.object(OpenerDirector, "open", return_value=self.response({"emotion": "sleepy"})) as request:
+            self.assertEqual(connector.create_reaction(transcript), {"emotion": "sleepy"})
+        messages = json.loads(request.call_args.args[0].data)["messages"]
+        self.assertEqual(messages[-1], {"role": "user", "content": transcript})
+        example_index = messages.index({"role": "user", "content": transcript})
+        self.assertEqual(json.loads(messages[example_index + 1]["content"]), {"emotion": "sleepy"})
+        self.assertIn("Respect negation", messages[0]["content"])
+        self.assertIn("not as a generic friendly default", messages[0]["content"])
 
     def test_ollama_timeout_is_configurable_and_identified(self):
         with patch.dict(os.environ, {"OLLAMA_TIMEOUT": "123"}):
@@ -87,8 +99,12 @@ class ReactionTests(unittest.TestCase):
         with patch.object(Path, "read_text", side_effect=[json.dumps(eyes), json.dumps(sounds)]):
             with patch.object(OpenerDirector, "open", return_value=self.response({"emotion": "happy"})) as request:
                 connector.create_reaction("Good dog!")
-        schema = json.loads(request.call_args.args[0].data)["format"]
+        payload = json.loads(request.call_args.args[0].data)
+        schema = payload["format"]
         self.assertEqual(schema["properties"]["emotion"]["enum"], ["happy"])
+        for message in payload["messages"]:
+            if message["role"] == "assistant":
+                self.assertEqual(json.loads(message["content"]), {"emotion": "happy"})
 
     def test_no_shared_emotions_does_not_call_ollama(self):
         eyes = {"eyes": {"happy": {"animation": "happy.gif"}}}
