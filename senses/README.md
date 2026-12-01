@@ -13,7 +13,7 @@ flowchart LR
     Dispatch -->|matching local WAV| Client[voice_client.py]
     Client -->|ALSA playback| Speaker[Speaker]
     Mic -->|wake and idle| EyeModel[Eye-model API on port 8080]
-    EyeModel -->|wake animation frames| Display
+    EyeModel -->|wake GIF| Display
 ```
 
 1. The microphone service reads audio from ALSA and detects the model selected by `WAKE_WORD` (Compose defaults to `hey_jarvis`; a custom ONNX path is also supported).

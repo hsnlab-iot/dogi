@@ -279,37 +279,19 @@ def health():
     }
 
 
-def load_gif_frames(gif_path: Path) -> list[tuple[bytes, float]]:
-    frames = []
-    with Image.open(gif_path) as animation:
-        for frame_index in range(getattr(animation, "n_frames", 1)):
-            animation.seek(frame_index)
-            duration = max(20, int(animation.info.get("duration", 80))) / 1000.0
-            frame = circular_frame(animation.convert("RGB"))
-            output = io.BytesIO()
-            frame.save(output, format="PNG")
-            frames.append((output.getvalue(), duration))
-    return frames
-
-
 async def play_wake_animation(
-    frames: list[tuple[bytes, float]], display_url: str, stop: asyncio.Event
+    animation: bytes, display_url: str, stop: asyncio.Event
 ) -> None:
+    if stop.is_set():
+        return
     async with httpx.AsyncClient(timeout=10.0) as client:
-        while not stop.is_set():
-            for frame_data, duration in frames:
-                if stop.is_set():
-                    return
-                response = await client.post(
-                    f"{display_url.rstrip('/')}/display",
-                    content=frame_data,
-                    headers={"Content-Type": "image/png"},
-                )
-                response.raise_for_status()
-                try:
-                    await asyncio.wait_for(stop.wait(), timeout=duration)
-                except asyncio.TimeoutError:
-                    pass
+        response = await client.post(
+            f"{display_url.rstrip('/')}/display",
+            content=animation,
+            headers={"Content-Type": "image/gif"},
+        )
+        response.raise_for_status()
+        await stop.wait()
 
 
 @app.post("/wake")
@@ -324,12 +306,12 @@ async def wake():
     try:
         async with WAKE_ANIMATION_LOCK:
             if WAKE_ANIMATION_TASK is None or WAKE_ANIMATION_TASK.done():
-                frames = load_gif_frames(WAKE_GIF_PATH)
-                if not frames:
-                    raise HTTPException(status_code=503, detail="Wake GIF has no frames")
+                animation = WAKE_GIF_PATH.read_bytes()
+                if not animation:
+                    raise HTTPException(status_code=503, detail="Wake GIF is empty")
                 WAKE_ANIMATION_STOP = asyncio.Event()
                 WAKE_ANIMATION_TASK = asyncio.create_task(
-                    play_wake_animation(frames, PI_DISPLAY_URL, WAKE_ANIMATION_STOP)
+                    play_wake_animation(animation, PI_DISPLAY_URL, WAKE_ANIMATION_STOP)
                 )
     except Exception as exc:
         if isinstance(exc, HTTPException):

@@ -13,7 +13,7 @@ The canonical manifest is [`../assets/eyes/eye_expressions.json`](../assets/eyes
 
 The microphone's reaction dispatcher reads the selected animation and sends the GIF bytes to `POST http://eye-display:8090/display`. A single background display worker loops the GIF until a new image or GIF replaces it. Static images remain visible without repeated redraws. The request returns after scheduling the image, without waiting for an animation cycle. The manifest is mounted read-only into the microphone container at `/assets/eyes`.
 
-On a new wake word, wake-animation frames replace the previous emotion. The wake animation continues through recording, transcription, and Ollama processing. Once an emotion is available, the listener stops the wake sender before posting the emotion GIF, preventing late wake frames from overwriting the selected emotion. That GIF keeps looping while the listener waits for the next wake word.
+On a new wake word, the eye-model service uploads the wake GIF once, replacing the previous emotion. The same background display worker loops both wake and emotion GIFs; there is no per-frame HTTP streaming. The wake animation continues through recording, transcription, and Ollama processing. Once an emotion is available, the listener finishes the wake controller before posting the emotion GIF, preventing a late wake upload from overwriting the selected emotion. That GIF keeps looping while the listener waits for the next wake word.
 
 ## APIs
 
@@ -23,10 +23,10 @@ On a new wake word, wake-animation frames replace the previous emotion. The wake
 | --- | --- | --- |
 | `/health` | GET | Health and generation-mode status |
 | `/wake` | POST | Start the looping wake animation on the physical display |
-| `/idle` | POST | Stop the wake animation |
+| `/idle` | POST | Finish the wake controller before replacing the locally looping GIF |
 | `/generate` | POST | Generate a prompt-based image and optionally forward it to the physical display |
 
-`/idle` signals the animation to stop and waits for any in-flight display request to finish. It does not cancel the HTTP request midway through the display server's response. Frame delays are interruptible, so stopping does not wait for the rest of the animation loop.
+`/idle` finishes the wake controller and waits for any in-flight GIF upload to finish. It does not cancel the HTTP request midway through the display server's response. The display continues its local animation until the next image or GIF replaces it; `/idle` does not clear or freeze the display.
 
 `/generate` accepts a JSON object with `prompt`; optional fields include `mode` (`local` or `remote`), `pi_display_url`, and remote provider settings. The default remote provider can fall back to a local procedural rendering if generation fails. See [`eye_modelv2/README.md`](eye_modelv2/README.md) for provider-specific details.
 

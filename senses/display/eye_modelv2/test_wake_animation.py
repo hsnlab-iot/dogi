@@ -35,7 +35,7 @@ class WakeAnimationTests(unittest.IsolatedAsyncioTestCase):
         client.__aenter__.return_value = client
         with patch.object(app.httpx, "AsyncClient", return_value=client):
             app.WAKE_ANIMATION_TASK = asyncio.create_task(app.play_wake_animation(
-                [(b"frame", 60)], "http://display", app.WAKE_ANIMATION_STOP
+                b"GIF89a", "http://display", app.WAKE_ANIMATION_STOP
             ))
             task = app.WAKE_ANIMATION_TASK
             stop = app.WAKE_ANIMATION_STOP
@@ -54,7 +54,7 @@ class WakeAnimationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, {"status": "wake_animation_stopped"})
         self.assertIsNone(app.WAKE_ANIMATION_TASK)
 
-    async def test_stop_interrupts_frame_delay(self):
+    async def test_idle_leaves_local_gif_playback_untouched(self):
         displayed = asyncio.Event()
         stop = app.WAKE_ANIMATION_STOP
         response = MagicMock()
@@ -68,10 +68,43 @@ class WakeAnimationTests(unittest.IsolatedAsyncioTestCase):
         client.__aenter__.return_value = client
         with patch.object(app.httpx, "AsyncClient", return_value=client):
             app.WAKE_ANIMATION_TASK = asyncio.create_task(app.play_wake_animation(
-                [(b"frame", 60)], "http://display", stop
+                b"GIF89a", "http://display", stop
             ))
             await asyncio.wait_for(displayed.wait(), timeout=1)
             await asyncio.wait_for(app.idle(), timeout=1)
+        self.assertEqual(client.post.await_count, 1)
+        client.post.assert_awaited_once_with(
+            "http://display/display", content=b"GIF89a",
+            headers={"Content-Type": "image/gif"},
+        )
+
+    async def test_already_stopped_animation_does_not_replace_display(self):
+        app.WAKE_ANIMATION_STOP.set()
+        with patch.object(app.httpx, "AsyncClient") as client:
+            await app.play_wake_animation(b"GIF89a", "http://display", app.WAKE_ANIMATION_STOP)
+        client.assert_not_called()
+
+    async def test_repeated_wake_uploads_gif_only_once(self):
+        displayed = asyncio.Event()
+
+        async def post(*args, **kwargs):
+            displayed.set()
+            return MagicMock()
+
+        client = MagicMock()
+        client.post = AsyncMock(side_effect=post)
+        client.__aenter__.return_value = client
+        with patch.object(app, "PI_DISPLAY_URL", "http://display"):
+            with patch.object(app, "WAKE_GIF_PATH") as path:
+                path.is_file.return_value = True
+                path.read_bytes.return_value = b"GIF89a"
+                with patch.object(app.httpx, "AsyncClient", return_value=client):
+                    await app.wake()
+                    await asyncio.wait_for(displayed.wait(), timeout=1)
+                    await app.wake()
+                    self.assertFalse(app.WAKE_ANIMATION_TASK.done())
+                    await app.idle()
+        path.read_bytes.assert_called_once()
         self.assertEqual(client.post.await_count, 1)
 
     async def test_idle_without_animation_is_safe(self):
