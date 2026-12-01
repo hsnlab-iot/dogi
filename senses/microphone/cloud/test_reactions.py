@@ -1,3 +1,4 @@
+import array
 import importlib.util
 import json
 import os
@@ -303,6 +304,55 @@ class ListenerLifecycleTests(unittest.TestCase):
         self.assertEqual(self.capture.wait.call_count, 2)
         self.capture.stdout.close.assert_called_once()
         self.capture.stderr.close.assert_called_once()
+
+
+class SpeechSensitivityTests(unittest.TestCase):
+    def setUp(self):
+        with patch.dict(os.environ, {}, clear=True), patch("sys.argv", ["listen.py"]):
+            self.arguments = listen.parse_args()
+        self.quiet = self.frame(4)
+        self.speech = self.frame(50)
+
+    def frame(self, amplitude):
+        return array.array("h", [amplitude] * listen.FRAME_SAMPLES).tobytes()
+
+    def record(self, frames):
+        with patch.object(listen, "read_frame", side_effect=frames):
+            return listen.capture_utterance(
+                MagicMock(), self.arguments.silence_rms,
+                self.arguments.end_silence, self.arguments.max_utterance,
+                self.arguments.command_timeout,
+            )
+
+    def test_quieter_speech_is_detected(self):
+        self.assertEqual(self.arguments.silence_rms, 40)
+        audio = self.record([self.quiet] * 3 + [self.speech] * 3 + [self.quiet] * 15)
+        self.assertIn(self.speech * 3, audio)
+
+    def test_speech_can_start_five_seconds_after_wake(self):
+        self.assertEqual(self.arguments.command_timeout, 8)
+        audio = self.record([self.quiet] * (3 + 63) + [self.speech] * 3 + [self.quiet] * 15)
+        self.assertIn(self.speech * 3, audio)
+
+    def test_one_second_pause_does_not_cut_off_speech(self):
+        self.assertEqual(self.arguments.end_silence, 1.2)
+        audio = self.record(
+            [self.quiet] * 3 + [self.speech] * 2 + [self.quiet] * 13
+            + [self.speech] * 2 + [self.quiet] * 15
+        )
+        self.assertIn(self.speech * 2 + self.quiet * 13 + self.speech * 2, audio)
+
+    def test_background_noise_does_not_trigger_speech(self):
+        self.assertEqual(self.record([self.quiet] * (3 + 100)), b"")
+
+    def test_sensitivity_can_be_overridden(self):
+        with patch.dict(os.environ, {
+            "SILENCE_RMS": "60", "END_SILENCE": "1.6", "COMMAND_TIMEOUT": "10",
+        }), patch("sys.argv", ["listen.py"]):
+            arguments = listen.parse_args()
+        self.assertEqual(arguments.silence_rms, 60)
+        self.assertEqual(arguments.end_silence, 1.6)
+        self.assertEqual(arguments.command_timeout, 10)
 
 
 class GeminiTranscriptionTests(unittest.TestCase):

@@ -17,7 +17,7 @@ flowchart LR
 ```
 
 1. The microphone service reads audio from ALSA and detects the model selected by `WAKE_WORD` (Compose defaults to `hey_jarvis`; a custom ONNX path is also supported).
-2. On wake, it triggers the eye-model API's `/wake` endpoint and captures one utterance. Silence ends capture; the current defaults allow up to 8 seconds of speech and wait up to 4 seconds for speech to begin.
+2. On wake, it triggers the eye-model API's `/wake` endpoint and captures one utterance. The defaults allow up to 8 seconds of speech, wait up to 8 seconds for speech to begin, and stop after 1.2 seconds of silence. The minimum speech RMS threshold is 40. Tune these with `COMMAND_TIMEOUT`, `END_SILENCE`, and `SILENCE_RMS` in `senses/.env`.
 3. Gemini transcribes the audio. The default language is Hungarian (`hu` / `hu-HU`), and the uploaded audio file is deleted after transcription.
 4. The connector sends the transcript and emotions available in both manifests to Ollama. The response contains only one field, for example `{"emotion": "happy"}`; no speech is generated.
 5. The dispatcher uses the same emotion key in `assets/eyes/eye_expressions.json` and `assets/barks/barks.json`. It posts the selected GIF to the SPI display service, then runs `voice_client.py --wav` to play the matching local WAV through ALSA at the configured `VOLUME`.

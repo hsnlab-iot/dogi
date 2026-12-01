@@ -64,20 +64,20 @@ def parse_args():
         help="language code (default: hu; Google services use hu-HU)",
     )
     parser.add_argument(
-        "--silence-rms", type=int, default=int(os.getenv("SILENCE_RMS", "80")),
-        help="RMS threshold for speech detection (default: 80)",
+        "--silence-rms", type=int, default=int(os.getenv("SILENCE_RMS", "40")),
+        help="RMS threshold for speech detection (default: 40)",
     )
     parser.add_argument(
-        "--end-silence", type=float, default=float(os.getenv("END_SILENCE", "0.8")),
-        help="silence seconds ending an utterance (default: 0.8)",
+        "--end-silence", type=float, default=float(os.getenv("END_SILENCE", "1.2")),
+        help="silence seconds ending an utterance (default: 1.2)",
     )
     parser.add_argument(
         "--max-utterance", type=float, default=float(os.getenv("MAX_UTTERANCE", "8")),
         help="maximum utterance seconds (default: 8)",
     )
     parser.add_argument(
-        "--command-timeout", type=float, default=float(os.getenv("COMMAND_TIMEOUT", "4")),
-        help="seconds to wait for speech after wake word (default: 4)",
+        "--command-timeout", type=float, default=float(os.getenv("COMMAND_TIMEOUT", "8")),
+        help="seconds to wait for speech after wake word (default: 8)",
     )
     parser.add_argument(
         "--eye-url", default=os.getenv("EYE_CLIENT_URL", ""),
