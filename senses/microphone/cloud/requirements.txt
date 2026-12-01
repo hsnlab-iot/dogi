@@ -1,6 +1,6 @@
 # Google Cloud Speech-to-Text client.
 google-cloud-speech>=2.30,<3.0
-google-genai>=1.0,<2.0
+google-genai>=2.3,<3.0
 
 # Runtime dependencies for openWakeWord installed with --no-deps in Dockerfile.
 numpy>=1.23,<3.0
