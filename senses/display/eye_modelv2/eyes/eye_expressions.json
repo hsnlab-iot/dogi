@@ -1,0 +1,136 @@
+{
+  "display": {
+    "width": 240,
+    "height": 240,
+    "shape": "round",
+    "background": "#000000",
+    "palette": {
+      "eye_white": "#2f6fbf",
+      "iris": "#8b5a2b",
+      "pupil": "#2b1a0f"
+    }
+  },
+  "usage": "Pass one of the keys under 'eyes' as the name to show, e.g. show(\"waiting\"). Each entry loops until replaced.",
+  "eyes": {
+    "neutral": {
+      "animation": "gif/eye_neutral.gif",
+      "still": "png/eye_neutral.png",
+      "type": "animated",
+      "loop": true,
+      "frames": 40,
+      "frame_ms": 50,
+      "loop_ms": 2000,
+      "description": "Idle: slow breathing, gaze drifting, occasional blink"
+    },
+    "happy": {
+      "animation": "gif/eye_happy.gif",
+      "still": "png/eye_happy.png",
+      "type": "animated",
+      "loop": true,
+      "frames": 40,
+      "frame_ms": 50,
+      "loop_ms": 2000,
+      "description": "Smiling closed-eye arc, bouncing"
+    },
+    "sad": {
+      "animation": "gif/eye_sad.gif",
+      "still": "png/eye_sad.png",
+      "type": "animated",
+      "loop": true,
+      "frames": 40,
+      "frame_ms": 50,
+      "loop_ms": 2000,
+      "description": "Heavy eyelid that slowly sinks and lifts, gaze lowered"
+    },
+    "angry": {
+      "animation": "gif/eye_angry.gif",
+      "still": "png/eye_angry.png",
+      "type": "animated",
+      "loop": true,
+      "frames": 40,
+      "frame_ms": 50,
+      "loop_ms": 2000,
+      "description": "Lid slanted down, with a quick tremble"
+    },
+    "surprised": {
+      "animation": "gif/eye_surprised.gif",
+      "still": "png/eye_surprised.png",
+      "type": "animated",
+      "loop": true,
+      "frames": 40,
+      "frame_ms": 50,
+      "loop_ms": 2000,
+      "description": "Wide eye that pulses, pupil shrinking in step"
+    },
+    "sleepy": {
+      "animation": "gif/eye_sleepy.gif",
+      "still": "png/eye_sleepy.png",
+      "type": "animated",
+      "loop": true,
+      "frames": 40,
+      "frame_ms": 50,
+      "loop_ms": 2000,
+      "description": "Eyelid slowly drifts shut and reopens"
+    },
+    "wink": {
+      "animation": "gif/eye_wink.gif",
+      "still": "png/eye_wink.png",
+      "type": "animated",
+      "loop": true,
+      "frames": 40,
+      "frame_ms": 50,
+      "loop_ms": 2000,
+      "description": "Winks and reopens"
+    },
+    "love": {
+      "animation": "gif/eye_love.gif",
+      "still": "png/eye_love.png",
+      "type": "animated",
+      "loop": true,
+      "frames": 40,
+      "frame_ms": 50,
+      "loop_ms": 2000,
+      "description": "Brown heart that beats twice per loop"
+    },
+    "excited": {
+      "animation": "gif/eye_excited.gif",
+      "still": "png/eye_excited.png",
+      "type": "animated",
+      "loop": true,
+      "frames": 40,
+      "frame_ms": 50,
+      "loop_ms": 2000,
+      "description": "Blue star that twinkles and wobbles"
+    },
+    "thinking": {
+      "animation": "gif/eye_thinking.gif",
+      "still": "png/eye_thinking.png",
+      "type": "animated",
+      "loop": true,
+      "frames": 40,
+      "frame_ms": 50,
+      "loop_ms": 2000,
+      "description": "Pupil circles in the upper-left, thinking"
+    },
+    "scared": {
+      "animation": "gif/eye_scared.gif",
+      "still": "png/eye_scared.png",
+      "type": "animated",
+      "loop": true,
+      "frames": 40,
+      "frame_ms": 50,
+      "loop_ms": 2000,
+      "description": "Small pupil with a fast tremble"
+    },
+    "waiting": {
+      "animation": "gif/eye_waiting.gif",
+      "still": "png/eye_waiting.png",
+      "type": "animated",
+      "loop": true,
+      "frames": 40,
+      "frame_ms": 50,
+      "loop_ms": 2000,
+      "description": "Wake word heard, sentence not finished: pupil glances side to side"
+    }
+  }
+}

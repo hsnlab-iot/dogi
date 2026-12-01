@@ -1,0 +1,106 @@
+services:
+  eye-display:
+    build:
+      context: ./display/eye_display
+    image: dogzilla-eye-display
+    devices:
+      - /dev/spidev0.0:/dev/spidev0.0
+      - /dev/gpiochip0:/dev/gpiochip0
+    ports:
+      - "8090:8090"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2).read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  eye-model:
+    build:
+      context: ./display/eye_modelv2
+    image: dogzilla-eye-model
+    environment:
+      PI_DISPLAY_URL: http://eye-display:8090
+      GENERATION_MODE: ${GENERATION_MODE:-remote}
+      REMOTE_IMAGE_URL: ${REMOTE_IMAGE_URL:-https://gen.pollinations.ai/image/{prompt}}
+      REMOTE_API_KEY: ${REMOTE_API_KEY:-}
+      REMOTE_MODEL: ${REMOTE_MODEL:-flux}
+    ports:
+      - "8080:8080"
+    depends_on:
+      eye-display:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2).read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  voice-server:
+    build:
+      context: ./speaker/text-to-bark
+    image: dogzilla-voice-server
+    environment:
+      VOICE_HOST: 0.0.0.0
+      VOICE_PORT: 8081
+      ALSA_DEVICE: ${VOICE_ALSA_DEVICE:-plughw:CARD=MAX98357A,DEV=0}
+      TTS_API_URL: ${TTS_API_URL:-}
+      TTS_API_KEY: ${TTS_API_KEY:-}
+      TTS_MODEL: ${TTS_MODEL:-tts-1}
+      TTS_VOICE: ${TTS_VOICE:-alloy}
+      ESPEAK_VOICE: ${ESPEAK_VOICE:-en}
+      ROBOT_TOKEN: ${ROBOT_TOKEN:-}
+    devices:
+      - /dev/snd:/dev/snd
+    group_add:
+      - "${AUDIO_GID:-29}"
+    ports:
+      - "8081:8081"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=2).read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  microphone:
+    build:
+      context: .
+      dockerfile: microphone/cloud/Dockerfile
+    image: dogzilla-microphone
+    environment:
+      ALSA_DEVICE: ${MIC_ALSA_DEVICE:-plughw:3,0}
+      WAKE_WORD: /models/openwakeword/hey_doggy_25000steps.onnx
+      STT_ENGINE: ${STT_ENGINE:-gemini}
+      LANGUAGE: ${LANGUAGE:-hu}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in dogi/senses/.env}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-transcribe}
+      OLLAMA_URL: ${OLLAMA_URL:-http://10.6.6.20:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:e4b}
+      EYE_CLIENT_URL: http://eye-model:8080
+      EYE_DISPLAY_URL: http://eye-display:8090
+      VOICE_SERVER_URL: http://voice-server:8081
+      VOICE_ALSA_DEVICE: ${VOICE_ALSA_DEVICE:-plughw:CARD=MAX98357A,DEV=0}
+      VOLUME: ${VOLUME:-0.10}
+      EYE_EXPRESSIONS_PATH: /assets/eyes/eye_expressions.json
+      ROBOT_TOKEN: ${ROBOT_TOKEN:-}
+    devices:
+      - /dev/snd:/dev/snd
+    group_add:
+      - "${AUDIO_GID:-29}"
+    volumes:
+      - ./microphone/models/openwakeword:/models/openwakeword:ro
+      - ./assets/eyes:/assets/eyes:ro
+    depends_on:
+      eye-display:
+        condition: service_healthy
+      eye-model:
+        condition: service_healthy
+      voice-server:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
