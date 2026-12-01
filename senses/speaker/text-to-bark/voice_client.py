@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Send text to a TTS server and play the returned WAV on Raspberry Pi ALSA."""
+"""Play a local WAV or request speech and play it through Raspberry Pi ALSA."""
 
 import argparse
 import base64

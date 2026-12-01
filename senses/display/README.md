@@ -26,7 +26,7 @@ On a new wake word, the eye-model service uploads the wake GIF once, replacing t
 | `/idle` | POST | Finish the wake controller before replacing the locally looping GIF |
 | `/generate` | POST | Generate a prompt-based image and optionally forward it to the physical display |
 
-`/idle` finishes the wake controller and waits for any in-flight GIF upload to finish. It does not cancel the HTTP request midway through the display server's response. The display continues its local animation until the next image or GIF replaces it; `/idle` does not clear or freeze the display.
+`/wake` waits for the GIF upload to finish before marking the wake cycle active. A shared lock serializes it with `/idle`, which resets that state without any background wake task or per-frame sender. The display continues its local animation until the next image or GIF replaces it; `/idle` does not clear or freeze the display.
 
 `/generate` accepts a JSON object with `prompt`; optional fields include `mode` (`local` or `remote`), `pi_display_url`, and remote provider settings. The default remote provider can fall back to a local procedural rendering if generation fails. See [`eye_modelv2/README.md`](eye_modelv2/README.md) for provider-specific details.
 

@@ -233,7 +233,6 @@ class AnimationPlayer:
                     )
 
 
-lcd = None
 player = None
 
 DISPLAY_LOCK = threading.Lock()
@@ -292,7 +291,7 @@ def circular_frame(image):
 
 
 def main():
-    global lcd, player
+    global player
     lcd = GC9A01A()
     lcd.set_brightness(BRIGHTNESS)
     lcd.clear()

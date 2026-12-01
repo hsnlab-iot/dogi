@@ -41,8 +41,7 @@ def find_wake_gif_path() -> Path:
 
 
 WAKE_GIF_PATH = find_wake_gif_path()
-WAKE_ANIMATION_TASK = None
-WAKE_ANIMATION_STOP = None
+WAKE_ANIMATION_ACTIVE = False
 WAKE_ANIMATION_LOCK = asyncio.Lock()
 
 app = FastAPI(title="Dogzilla Eye Model")
@@ -279,24 +278,9 @@ def health():
     }
 
 
-async def play_wake_animation(
-    animation: bytes, display_url: str, stop: asyncio.Event
-) -> None:
-    if stop.is_set():
-        return
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        response = await client.post(
-            f"{display_url.rstrip('/')}/display",
-            content=animation,
-            headers={"Content-Type": "image/gif"},
-        )
-        response.raise_for_status()
-        await stop.wait()
-
-
 @app.post("/wake")
 async def wake():
-    global WAKE_ANIMATION_TASK, WAKE_ANIMATION_STOP
+    global WAKE_ANIMATION_ACTIVE
 
     if not PI_DISPLAY_URL:
         raise HTTPException(status_code=503, detail="PI_DISPLAY_URL is not configured")
@@ -305,14 +289,18 @@ async def wake():
 
     try:
         async with WAKE_ANIMATION_LOCK:
-            if WAKE_ANIMATION_TASK is None or WAKE_ANIMATION_TASK.done():
+            if not WAKE_ANIMATION_ACTIVE:
                 animation = WAKE_GIF_PATH.read_bytes()
                 if not animation:
                     raise HTTPException(status_code=503, detail="Wake GIF is empty")
-                WAKE_ANIMATION_STOP = asyncio.Event()
-                WAKE_ANIMATION_TASK = asyncio.create_task(
-                    play_wake_animation(animation, PI_DISPLAY_URL, WAKE_ANIMATION_STOP)
-                )
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    response = await client.post(
+                        f"{PI_DISPLAY_URL}/display",
+                        content=animation,
+                        headers={"Content-Type": "image/gif"},
+                    )
+                    response.raise_for_status()
+                WAKE_ANIMATION_ACTIVE = True
     except Exception as exc:
         if isinstance(exc, HTTPException):
             raise
@@ -323,19 +311,9 @@ async def wake():
 
 @app.post("/idle")
 async def idle():
-    global WAKE_ANIMATION_TASK, WAKE_ANIMATION_STOP
+    global WAKE_ANIMATION_ACTIVE
 
     async with WAKE_ANIMATION_LOCK:
-        task = WAKE_ANIMATION_TASK
-        if WAKE_ANIMATION_STOP is not None:
-            WAKE_ANIMATION_STOP.set()
-        try:
-            if task is not None:
-                await asyncio.shield(task)
-        except httpx.HTTPError as exc:
-            print(f"Wake display request failed: {exc}", flush=True)
-        finally:
-            WAKE_ANIMATION_TASK = None
-            WAKE_ANIMATION_STOP = None
+        WAKE_ANIMATION_ACTIVE = False
 
     return {"status": "wake_animation_stopped"}

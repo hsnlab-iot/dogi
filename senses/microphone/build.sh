@@ -13,7 +13,7 @@ docker run --rm -it \
   --device=/dev/snd \
   --group-add "$AUDIO_GID" \
   -e ALSA_DEVICE=plughw:3,0 \
-  -e WAKE_WORD=/models/openwakeword/hey_doggy_25000steps.onnx \
+  -e WAKE_WORD="${WAKE_WORD:-hey_jarvis}" \
   -e STT_ENGINE=gemini \
   -e LANGUAGE=hu \
   -e GEMINI_API_KEY \
@@ -21,9 +21,7 @@ docker run --rm -it \
   -e OLLAMA_URL="${OLLAMA_URL:-http://10.6.6.20:11434}" \
   -e EYE_CLIENT_URL="http://192.168.1.248:8080" \
   -e EYE_DISPLAY_URL="${EYE_DISPLAY_URL:-http://192.168.1.248:8090}" \
-  -e VOICE_SERVER_URL="${VOICE_SERVER_URL:-http://192.168.1.248:8081}" \
   -e VOICE_ALSA_DEVICE="${VOICE_ALSA_DEVICE:-plughw:CARD=MAX98357A,DEV=0}" \
-  -e ROBOT_TOKEN \
   -v "$SCRIPT_DIR/models/openwakeword:/models/openwakeword" \
   -v "$SCRIPT_DIR/../assets/eyes:/assets/eyes:ro" \
   -v "$SCRIPT_DIR/../assets/barks:/assets/barks:ro" \

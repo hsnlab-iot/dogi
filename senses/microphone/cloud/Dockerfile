@@ -17,7 +17,6 @@ COPY speaker/text-to-bark/voice_client.py ./voice_client.py
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     MODELS_DIR=/models/openwakeword \
-    WAKE_WORD=/models/openwakeword/hey_doggy_25000steps.onnx \
     STT_ENGINE=gemini \
     LANGUAGE=hu \
     GEMINI_MODEL=gemini-3.5-transcribe

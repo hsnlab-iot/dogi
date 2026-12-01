@@ -32,13 +32,13 @@ After recording an utterance, the microphone releases its ALSA capture device un
 | `microphone` | Wake-word detection, recording, transcription, Ollama request, reaction dispatch | - |
 | `eye-model` | Wake/idle animation controller and optional eye-generation API | 8080 |
 | `eye-display` | Physical SPI/GPIO display; accepts GIF or image data at `/display` | 8090 |
-| `voice-server` | Optional text-to-speech API at `/speak`; not used by emotion reactions | 8081 |
+| `voice-server` | Optional `tts` profile only; text-to-speech API at `/speak` | 8081 |
 
-The microphone container also runs the voice client for playback. It receives `/dev/snd` and uses `VOICE_ALSA_DEVICE`. Emotion reactions do not call or depend on the voice server.
+Only `microphone`, `eye-model`, and `eye-display` start by default. The microphone container runs the voice client's local `--wav` playback path, receives `/dev/snd`, and uses `VOICE_ALSA_DEVICE`. Emotion reactions do not call or depend on the voice server. Manual TTS tools remain available through the `tts` profile; see the [speaker guide](speaker/README.md).
 
 ## Start and Stop
 
-The launcher checks the active overlay list before loading `googlevoicehat-soundcard` and `max98357a`, sets GPIO 16 high for the amplifier, and runs `dtparam spi=on` if `/dev/spidev0.0` is missing. If SPI remains unavailable, it stops with a reboot hint rather than starting a display container that cannot access the device. Check ALSA card names on the Pi with `arecord -l` and `aplay -l`; if the defaults do not match, set `MIC_ALSA_DEVICE` and `VOICE_ALSA_DEVICE` in `senses/.env`.
+The launcher checks the active overlay list before loading `googlevoicehat-soundcard`, sets GPIO 16 high for the amplifier, and runs `dtparam spi=on` if `/dev/spidev0.0` is missing. If SPI remains unavailable, it stops with a reboot hint rather than starting a display container that cannot access the device. Check ALSA card names on the Pi with `arecord -l` and `aplay -l`; if the defaults do not match, set `MIC_ALSA_DEVICE` and `VOICE_ALSA_DEVICE` in `senses/.env`.
 
 From the `dogi` repository root, copy `senses/.env.example` to `senses/.env`, set `GEMINI_API_KEY`, and verify `OLLAMA_URL` points to the Ollama host reachable from the Pi. The default is `http://10.6.6.20:11434` with model `gemma4:e4b`.
 
@@ -51,11 +51,11 @@ Useful Compose commands, run from the `dogi` root:
 ```sh
 docker compose -f senses/docker-compose.yaml --env-file senses/.env ps
 docker compose -f senses/docker-compose.yaml --env-file senses/.env logs -f microphone
-docker compose -f senses/docker-compose.yaml --env-file senses/.env logs -f eye-display eye-model voice-server
+docker compose -f senses/docker-compose.yaml --env-file senses/.env logs -f eye-display eye-model
 docker compose -f senses/docker-compose.yaml --env-file senses/.env down
 ```
 
-The eye-model web UI is at `http://<pi-address>:8080/`; health endpoints are `/health` on ports 8080, 8081, and 8090. The wake-word listener runs continuously in the foreground through Compose.
+The eye-model web UI is at `http://<pi-address>:8080/`; the default stack has `/health` endpoints on ports 8080 and 8090. The optional TTS profile adds port 8081. The wake-word listener runs continuously in the foreground through Compose.
 
 ## Configuration
 
@@ -72,10 +72,10 @@ The [`.env.example`](.env.example) in this directory lists supported overrides. 
 | `MIC_ALSA_DEVICE` | `plughw:3,0` | Microphone capture |
 | `VOICE_ALSA_DEVICE` | `plughw:CARD=MAX98357A,DEV=0` | Bark playback |
 | `VOLUME` | `0.10` | WAV amplitude multiplier |
-| `TTS_API_URL` | Empty; use local `espeak-ng` | Voice generation |
-| `ROBOT_TOKEN` | Empty; authentication disabled | Voice server/client shared token |
+| `TTS_API_URL` | Empty; use local `espeak-ng` | Optional `tts` profile only |
+| `ROBOT_TOKEN` | Empty; authentication disabled | Optional TTS server/client shared token |
 
-When `ROBOT_TOKEN` is configured, use the same value for both the voice server and client. Keep `senses/.env` out of version control; it can contain service credentials.
+The default microphone flow does not use `TTS_API_URL` or `ROBOT_TOKEN`. When using manual TTS with `ROBOT_TOKEN`, use the same value for the server and client. Keep `senses/.env` out of version control; it can contain service credentials.
 
 ## Component Guides
 

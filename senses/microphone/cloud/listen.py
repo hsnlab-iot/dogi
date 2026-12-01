@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Listen for a local wake word, capture one utterance, and print its transcript."""
+"""Listen for a wake word and react with matching eyes and a prerecorded bark."""
 
 import argparse
 import array
@@ -21,7 +21,6 @@ from reaction_dispatch import dispatch_reaction
 
 SAMPLE_RATE = 16000
 FRAME_SAMPLES = 1280
-FRAME_BYTES = FRAME_SAMPLES * 2
 DEVICE_SAMPLE_RATE = 48000
 DEVICE_CHANNELS = 2
 DEVICE_SAMPLE_BYTES = 4
@@ -37,7 +36,6 @@ def parse_args():
     )
     parser.add_argument(
         "--wake-word", default=os.getenv(
-            # "WAKE_WORD", "/models/openwakeword/hey_doggy_25000steps.onnx"
             "WAKE_WORD", "hey_jarvis"
         ),
         help="openWakeWord model name or ONNX path (default: hey_jarvis)",

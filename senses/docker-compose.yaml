@@ -40,6 +40,7 @@ services:
       start_period: 10s
 
   voice-server:
+    profiles: ["tts"]
     build:
       context: ./speaker/text-to-bark
     image: dogzilla-voice-server
@@ -88,12 +89,10 @@ services:
       EYE_CLIENT_URL: http://eye-model:8080
       EYE_WAKE_ANIMATION: ${EYE_WAKE_ANIMATION:-1}
       EYE_DISPLAY_URL: http://eye-display:8090
-      VOICE_SERVER_URL: http://voice-server:8081
       VOICE_ALSA_DEVICE: ${VOICE_ALSA_DEVICE:-plughw:CARD=MAX98357A,DEV=0}
       VOLUME: ${VOLUME:-0.10}
       EYE_EXPRESSIONS_PATH: /assets/eyes/eye_expressions.json
       BARKS_PATH: /assets/barks/barks.json
-      ROBOT_TOKEN: ${ROBOT_TOKEN:-}
     devices:
       - /dev/snd:/dev/snd
     group_add:

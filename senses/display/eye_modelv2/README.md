@@ -11,9 +11,10 @@ The service has two modes:
 
 ## Run on Windows/Docker Desktop
 
+From the `dogi` repository root:
+
 ```powershell
-cd C:\Users\BAJ7BP\Desktop\onlab\eye_model
-docker build -t dogzilla-eye-model .
+docker build -t dogzilla-eye-model senses/display/eye_modelv2
 docker run --rm -p 8080:8080 `
   -e PI_DISPLAY_URL=http://192.168.1.248:8090 `
   dogzilla-eye-model
@@ -25,21 +26,20 @@ The container is roughly 300–500 MB and generation happens in milliseconds.
 
 ## Wake Animation
 
-Place the animation at `assets/waking.gif` before building the image. `POST /wake` forwards that GIF to the configured Pi display at `PI_DISPLAY_URL`; the Pi display bridge must be rebuilt with its GIF playback support. The cloud microphone listener triggers this endpoint when it detects its wake word.
+The image includes `eyes/gif/eye_waiting.gif`. `POST /wake` uploads that GIF once to the configured Pi display at `PI_DISPLAY_URL`; the display loops it locally until another image or GIF replaces it. Use `WAKE_GIF_PATH` to select another file available inside the container. The microphone listener triggers `/wake` after detecting its wake word and calls `/idle` before posting the emotion selected by Ollama. `/idle` resets the wake-cycle state without clearing the display.
 
 ## Run the Pi display bridge
 
-On the Raspberry Pi:
+On the Raspberry Pi, from the `dogi` repository root:
 
 ```bash
-cd ~/display/rpi
-sudo docker build -t dogzilla-eye-display .
+sudo docker build -t dogzilla-eye-display senses/display/eye_display
 sudo docker run --rm -it -p 8090:8090 \
   --device /dev/spidev0.0 --device /dev/gpiochip0 \
   dogzilla-eye-display
 ```
 
-The app pushes to `http://192.168.1.248:8090` by default. Override it with `-e PI_DISPLAY_URL=http://<PI_IP_ADDRESS>:8090`.
+Set `PI_DISPLAY_URL=http://<PI_IP_ADDRESS>:8090` when running the eye-model image by itself. Compose sets it to `http://eye-display:8090` automatically.
 
 ### Default remote provider
 
