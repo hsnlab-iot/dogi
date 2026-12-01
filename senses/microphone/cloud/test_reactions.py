@@ -2,10 +2,13 @@ import importlib.util
 import json
 import os
 import sys
+import threading
 import types
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+from urllib.request import OpenerDirector
 
 import connector
 import reaction_dispatch
@@ -39,7 +42,7 @@ class ReactionTests(unittest.TestCase):
         return response
 
     def test_selects_one_shared_emotion(self):
-        with patch.object(connector, "urlopen", return_value=self.response({"emotion": "happy"})) as request:
+        with patch.object(OpenerDirector, "open", return_value=self.response({"emotion": "happy"})) as request:
             self.assertEqual(connector.create_reaction("Good dog!"), {"emotion": "happy"})
         payload = json.loads(request.call_args.args[0].data)
         schema = payload["format"]
@@ -56,12 +59,12 @@ class ReactionTests(unittest.TestCase):
         for reaction in ({"emotion": "unknown"}, {"emotion": []},
                          {"emotion": "happy", "speech": "Hello"}, {}):
             with self.subTest(reaction=reaction):
-                with patch.object(connector, "urlopen", return_value=self.response(reaction)):
+                with patch.object(OpenerDirector, "open", return_value=self.response(reaction)):
                     with self.assertRaises(RuntimeError):
                         connector.create_reaction("Good dog!")
 
     def test_empty_transcript_does_not_call_ollama(self):
-        with patch.object(connector, "urlopen") as request:
+        with patch.object(OpenerDirector, "open") as request:
             with self.assertRaises(ValueError):
                 connector.create_reaction(" ")
             request.assert_not_called()
@@ -73,7 +76,7 @@ class ReactionTests(unittest.TestCase):
         }}
         sounds = {"sounds": {"happy": {"file": "happy.wav"}}}
         with patch.object(Path, "read_text", side_effect=[json.dumps(eyes), json.dumps(sounds)]):
-            with patch.object(connector, "urlopen", return_value=self.response({"emotion": "happy"})) as request:
+            with patch.object(OpenerDirector, "open", return_value=self.response({"emotion": "happy"})) as request:
                 connector.create_reaction("Good dog!")
         schema = json.loads(request.call_args.args[0].data)["format"]
         self.assertEqual(schema["properties"]["emotion"]["enum"], ["happy"])
@@ -82,10 +85,51 @@ class ReactionTests(unittest.TestCase):
         eyes = {"eyes": {"happy": {"animation": "happy.gif"}}}
         sounds = {"sounds": {"sad": {"file": "sad.wav"}}}
         with patch.object(Path, "read_text", side_effect=[json.dumps(eyes), json.dumps(sounds)]):
-            with patch.object(connector, "urlopen") as request:
+            with patch.object(OpenerDirector, "open") as request:
                 with self.assertRaisesRegex(RuntimeError, "no matching"):
                     connector.create_reaction("Good dog!")
                 request.assert_not_called()
+
+    def test_ollama_bypasses_proxy_environment(self):
+        requests = []
+
+        class OllamaHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                requests.append(self.path)
+                self.rfile.read(int(self.headers["Content-Length"]))
+                body = json.dumps({
+                    "message": {"content": json.dumps({"emotion": "happy"})}
+                }).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), OllamaHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            proxy = "http://127.0.0.1:1"
+            with patch.dict(os.environ, {
+                "http_proxy": proxy, "HTTP_PROXY": proxy,
+                "https_proxy": proxy, "HTTPS_PROXY": proxy,
+                "all_proxy": proxy, "ALL_PROXY": proxy,
+                "no_proxy": "", "NO_PROXY": "",
+                "OLLAMA_URL": "http://127.0.0.1:{}".format(server.server_port),
+                "OLLAMA_TIMEOUT": "2",
+            }):
+                self.assertEqual(connector.create_reaction("Good dog!"), {"emotion": "happy"})
+                self.assertEqual(os.environ["http_proxy"], proxy)
+                self.assertEqual(os.environ["no_proxy"], "")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+        self.assertEqual(requests, ["/api/chat"])
 
     def test_dispatch_uses_same_emotion_for_eyes_and_bark(self):
         with patch.object(reaction_dispatch, "display_expression") as display:

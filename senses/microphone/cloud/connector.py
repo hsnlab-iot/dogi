@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 
 
 DEFAULT_OLLAMA_URL = "http://10.6.6.20:11434"
@@ -93,7 +93,8 @@ def create_reaction(transcript):
     )
 
     try:
-        with urlopen(request, timeout=float(os.getenv("OLLAMA_TIMEOUT", "45"))) as response:
+        opener = build_opener(ProxyHandler({}))
+        with opener.open(request, timeout=float(os.getenv("OLLAMA_TIMEOUT", "45"))) as response:
             result = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:500]
