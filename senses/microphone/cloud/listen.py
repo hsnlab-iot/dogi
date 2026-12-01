@@ -152,6 +152,20 @@ def start_capture(device):
         raise SystemExit("Could not start arecord: {}".format(exc)) from exc
 
 
+def stop_capture(capture):
+    capture.terminate()
+    try:
+        capture.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        capture.kill()
+        capture.wait()
+    finally:
+        if capture.stdout:
+            capture.stdout.close()
+        if capture.stderr:
+            capture.stderr.close()
+
+
 def read_frame(capture):
     chunks = bytearray()
     while len(chunks) < DEVICE_FRAME_BYTES:
@@ -379,6 +393,8 @@ def main():
                 if not audio_bytes:
                     print("No speech detected.", flush=True)
                 else:
+                    stop_capture(capture)
+                    capture = None
                     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp:
                         temp_path = Path(temp.name)
                     try:
@@ -411,19 +427,16 @@ def main():
 
             if args.once:
                 break
+            if capture is None:
+                capture = start_capture(args.device)
+                print("Resuming wake-word detection.", flush=True)
     except KeyboardInterrupt:
         print("Stopping listener.", flush=True)
     except RuntimeError as exc:
         raise SystemExit(str(exc)) from exc
     finally:
-        if capture.stdout:
-            capture.stdout.close()
-        capture.terminate()
-        try:
-            capture.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            capture.kill()
-            capture.wait()
+        if capture is not None:
+            stop_capture(capture)
 
 
 if __name__ == "__main__":

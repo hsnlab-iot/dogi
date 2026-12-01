@@ -7,10 +7,10 @@ The microphone service owns the listen-to-reaction path: ALSA capture, local wak
 1. `listen.py` reads 16 kHz mono frames from the configured ALSA capture device.
 2. `openwakeword` evaluates the model selected by `WAKE_WORD`. Compose defaults to `hey_jarvis`; a custom ONNX path is also supported. The default score threshold is `0.5`.
 3. After wake, the service calls `POST /wake` on the eye-model API and records one utterance. Recording ends after `0.8` seconds of silence, at an 8-second maximum; it waits up to 4 seconds for speech to start. It then calls `/idle` to stop the animation before transcription or Ollama processing starts. Set `EYE_WAKE_ANIMATION=0` to disable these wake/idle calls while retaining final emotion eyes and bark playback.
-4. Gemini uploads the WAV file for verbatim transcription, defaulting to Hungarian (`hu-HU`), then deletes the uploaded file.
-5. `connector.py` sends the transcript and emotions shared by the eye and bark manifests to Ollama's `/api/chat` endpoint. The structured response contains exactly one field, such as `{"emotion": "happy"}`.
+4. The listener stops `arecord` and closes its ALSA capture device before remote processing or playback. Gemini uploads the WAV file for verbatim transcription, defaulting to Hungarian (`hu-HU`), then deletes the uploaded file.
+5. `connector.py` sends the transcript and emotions shared by the eye and bark manifests to Ollama's `/api/chat` endpoint. The structured response contains exactly one field, such as `{"emotion": "happy"}`. Thinking is disabled, output is limited to 64 tokens, and `OLLAMA_TIMEOUT` defaults to 180 seconds. Ollama requests bypass environment proxies.
 6. `reaction_dispatch.py` uses that emotion to load the matching GIF and prerecorded WAV. It posts the GIF to the eye display and launches `voice_client.py --wav` to play the bark with `VOLUME` scaling. No speech is generated and no TTS server is required.
-7. The listener resets the detector and returns to wake-word detection.
+7. The listener resets the detector, reopens capture, and returns to wake-word detection. Capture and playback never run concurrently in this workflow; wake detection is paused during remote processing and playback. Reopening capture also avoids processing stale audio buffered during a slow request.
 
 ## Configuration
 
@@ -27,6 +27,7 @@ The [`../.env.example`](../.env.example) template is used by Compose. Store your
 | `GEMINI_MODEL` | `gemini-3.5-transcribe` | Transcription model |
 | `OLLAMA_URL` | `http://10.6.6.20:11434` | Ollama server base URL, reachable over the LAN |
 | `OLLAMA_MODEL` | `gemma4:e4b` | Ollama model for response JSON |
+| `OLLAMA_TIMEOUT` | `180` | Ollama HTTP socket timeout in seconds |
 | `VOICE_ALSA_DEVICE` | `plughw:CARD=MAX98357A,DEV=0` | ALSA output used by `voice_client.py` |
 
 The custom wake model is bind-mounted from `models/openwakeword/`. This mount is writable because openWakeWord downloads its required feature models (such as the embedding and melspectrogram models) into the same directory on first startup; the files persist on the host for subsequent starts. Eye assets are mounted read-only at `/assets/eyes`; the manifest is `eye_expressions.json`, and each `eyes.<name>.animation` path is relative to that directory. Bark assets are mounted read-only at `/assets/barks`; `barks.json` maps the same emotion names under `sounds` to relative WAV paths in `file`. Standalone Python execution can override these manifest locations with `EYE_EXPRESSIONS_PATH` and `BARKS_PATH`.

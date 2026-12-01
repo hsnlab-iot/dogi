@@ -23,6 +23,8 @@ flowchart LR
 5. The dispatcher uses the same emotion key in `assets/eyes/eye_expressions.json` and `assets/barks/barks.json`. It posts the selected GIF to the SPI display service, then runs `voice_client.py --wav` to play the matching local WAV through ALSA at the configured `VOLUME`.
 6. The wake animation is stopped through `/idle` immediately after speech capture, before transcription and Ollama processing. Set `EYE_WAKE_ANIMATION=0` in `senses/.env` to disable the wake animation while retaining final emotion eyes and bark playback.
 
+After recording an utterance, the microphone releases its ALSA capture device until processing and bark playback finish. This avoids simultaneous capture/playback on the shared I2S interface and stale capture buffering during network waits. Ollama thinking is disabled for emotion selection, generation is limited to 64 tokens, and the HTTP socket timeout is configurable with `OLLAMA_TIMEOUT` (default: 180 seconds).
+
 ## Services
 
 | Compose service | Purpose | Host port |
@@ -65,6 +67,7 @@ The [`.env.example`](.env.example) in this directory lists supported overrides. 
 | `GEMINI_MODEL` | `gemini-3.5-transcribe` | Microphone transcription |
 | `OLLAMA_URL` | `http://10.6.6.20:11434` | Reaction generation |
 | `OLLAMA_MODEL` | `gemma4:e4b` | Reaction generation |
+| `OLLAMA_TIMEOUT` | `180` | Ollama HTTP socket timeout in seconds |
 | `WAKE_WORD` | `hey_jarvis` | Wake model name or custom ONNX path |
 | `MIC_ALSA_DEVICE` | `plughw:3,0` | Microphone capture |
 | `VOICE_ALSA_DEVICE` | `plughw:CARD=MAX98357A,DEV=0` | Bark playback |

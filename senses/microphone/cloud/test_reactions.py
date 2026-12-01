@@ -45,6 +45,8 @@ class ReactionTests(unittest.TestCase):
         with patch.object(OpenerDirector, "open", return_value=self.response({"emotion": "happy"})) as request:
             self.assertEqual(connector.create_reaction("Good dog!"), {"emotion": "happy"})
         payload = json.loads(request.call_args.args[0].data)
+        self.assertIs(payload["think"], False)
+        self.assertEqual(payload["options"]["num_predict"], 64)
         schema = payload["format"]
         self.assertEqual(schema["required"], ["emotion"])
         self.assertEqual(set(schema["properties"]), {"emotion"})
@@ -54,6 +56,13 @@ class ReactionTests(unittest.TestCase):
         for emotion in schema["properties"]["emotion"]["enum"]:
             self.assertTrue((ASSETS / "eyes" / eyes[emotion]["animation"]).is_file())
             self.assertTrue((ASSETS / "barks" / sounds[emotion]["file"]).is_file())
+
+    def test_ollama_timeout_is_configurable_and_identified(self):
+        with patch.dict(os.environ, {"OLLAMA_TIMEOUT": "123"}):
+            with patch.object(OpenerDirector, "open", side_effect=TimeoutError()) as request:
+                with self.assertRaisesRegex(RuntimeError, "timed out after 123.0s"):
+                    connector.create_reaction("Good dog!")
+        self.assertEqual(request.call_args.kwargs["timeout"], 123)
 
     def test_rejects_unknown_emotion_and_extra_fields(self):
         for reaction in ({"emotion": "unknown"}, {"emotion": []},
@@ -188,7 +197,7 @@ class ListenerLifecycleTests(unittest.TestCase):
         self.detector.predict.return_value = {"hey_jarvis": 1.0}
         self.capture = MagicMock()
         self.recording = MagicMock(side_effect=lambda *args: self.events.append("capture") or b"audio")
-        self.ollama = MagicMock(side_effect=lambda *args: self.events.append("ollama") or {"emotion": "happy"})
+        self.ollama = MagicMock(side_effect=lambda *args: self.during_processing("ollama", {"emotion": "happy"}))
         arguments = patch("sys.argv", ["listen.py", "--once", "--engine", "gemini"])
         arguments.start()
         self.addCleanup(arguments.stop)
@@ -203,12 +212,20 @@ class ListenerLifecycleTests(unittest.TestCase):
             notify_eye=MagicMock(side_effect=lambda url, action, timeout: self.events.append(action)),
             capture_utterance=self.recording,
             write_wav=MagicMock(),
-            transcribe_gemini=MagicMock(side_effect=lambda *args: self.events.append("transcribe") or "Good dog!"),
+            transcribe_gemini=MagicMock(side_effect=lambda *args: self.during_processing("transcribe", "Good dog!")),
             create_reaction=self.ollama,
-            dispatch_reaction=MagicMock(side_effect=lambda *args: self.events.append("dispatch")),
+            dispatch_reaction=MagicMock(side_effect=lambda *args: self.during_processing("dispatch", None)),
         )
         functions.start()
         self.addCleanup(functions.stop)
+
+    def during_processing(self, event, result):
+        self.capture.terminate.assert_called_once()
+        self.capture.wait.assert_called_once()
+        self.capture.stdout.close.assert_called_once()
+        self.capture.stderr.close.assert_called_once()
+        self.events.append(event)
+        return result
 
     def test_animation_stops_before_transcription_and_ollama(self):
         listen.main()
@@ -240,6 +257,36 @@ class ListenerLifecycleTests(unittest.TestCase):
         listen.main()
         self.assertEqual(self.events, ["wake", "capture", "idle"])
         self.ollama.assert_not_called()
+
+    def test_capture_restarts_after_playback(self):
+        arguments = listen.parse_args()
+        arguments.once = False
+        next_capture = MagicMock()
+        listen.start_capture.side_effect = [self.capture, next_capture]
+        listen.read_frame.side_effect = [b"\0\0" * 1280, KeyboardInterrupt()]
+        with patch.object(listen, "parse_args", return_value=arguments):
+            listen.main()
+        self.assertEqual(listen.start_capture.call_count, 2)
+        self.assertEqual(self.events[-1], "dispatch")
+        self.capture.terminate.assert_called_once()
+        next_capture.terminate.assert_called_once()
+
+    def test_capture_is_closed_after_transcription_failure(self):
+        listen.transcribe_gemini.side_effect = RuntimeError("transcription failed")
+        with self.assertRaisesRegex(SystemExit, "transcription failed"):
+            listen.main()
+        self.capture.terminate.assert_called_once()
+        self.capture.stdout.close.assert_called_once()
+        self.capture.stderr.close.assert_called_once()
+        listen.start_capture.assert_called_once()
+
+    def test_unresponsive_capture_is_killed_and_pipes_closed(self):
+        self.capture.wait.side_effect = [listen.subprocess.TimeoutExpired("arecord", 2), None]
+        listen.stop_capture(self.capture)
+        self.capture.kill.assert_called_once()
+        self.assertEqual(self.capture.wait.call_count, 2)
+        self.capture.stdout.close.assert_called_once()
+        self.capture.stderr.close.assert_called_once()
 
 
 class GeminiTranscriptionTests(unittest.TestCase):

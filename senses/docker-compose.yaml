@@ -81,6 +81,7 @@ services:
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-transcribe}
       OLLAMA_URL: ${OLLAMA_URL:-http://10.6.6.20:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:e4b}
+      OLLAMA_TIMEOUT: ${OLLAMA_TIMEOUT:-180}
       EYE_CLIENT_URL: http://eye-model:8080
       EYE_WAKE_ANIMATION: ${EYE_WAKE_ANIMATION:-1}
       EYE_DISPLAY_URL: http://eye-display:8090

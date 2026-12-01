@@ -82,7 +82,8 @@ def create_reaction(transcript):
         ],
         "format": response_schema,
         "stream": False,
-        "options": {"temperature": 0.2},
+        "think": False,
+        "options": {"temperature": 0.2, "num_predict": 64},
     }
     ollama_url = os.getenv("OLLAMA_URL", DEFAULT_OLLAMA_URL).rstrip("/")
     request = Request(
@@ -92,14 +93,20 @@ def create_reaction(transcript):
         method="POST",
     )
 
+    timeout = float(os.getenv("OLLAMA_TIMEOUT", "180"))
     try:
         opener = build_opener(ProxyHandler({}))
-        with opener.open(request, timeout=float(os.getenv("OLLAMA_TIMEOUT", "45"))) as response:
+        with opener.open(request, timeout=timeout) as response:
             result = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:500]
         raise RuntimeError("Ollama returned HTTP {}: {}".format(exc.code, detail)) from exc
-    except (URLError, TimeoutError, OSError) as exc:
+    except TimeoutError as exc:
+        raise RuntimeError(
+            "Ollama request to {} timed out after {}s; check server load or increase OLLAMA_TIMEOUT"
+            .format(ollama_url, timeout)
+        ) from exc
+    except (URLError, OSError) as exc:
         raise RuntimeError("Could not reach Ollama at {}: {}".format(ollama_url, exc)) from exc
     except json.JSONDecodeError as exc:
         raise RuntimeError("Ollama returned invalid JSON") from exc
