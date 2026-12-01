@@ -21,7 +21,7 @@ ensure_overlay() {
 }
 
 ensure_overlay googlevoicehat-soundcard
-ensure_overlay max98357a
+# ensure_overlay max98357a
 
 # Set the amplifier shutdown pin high; repeating this GPIO state is safe.
 sudo pinctrl 16 op dh

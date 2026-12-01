@@ -102,3 +102,6 @@ def create_reaction(transcript):
         raise RuntimeError("Ollama speech is too long (maximum 240 characters)")
 
     return {"eye_expression": expression, "speech": speech.strip()}
+
+if __name__ == "__main__":
+    print(json.dumps(create_reaction("Jó kutyus! Ugrik, hopp!"), ensure_ascii=False))
