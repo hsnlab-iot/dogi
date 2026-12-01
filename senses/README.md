@@ -55,7 +55,7 @@ docker compose -f senses/docker-compose.yaml --env-file senses/.env logs -f eye-
 docker compose -f senses/docker-compose.yaml --env-file senses/.env down
 ```
 
-The eye-model web UI is at `http://<pi-address>:8080/`; the default stack has `/health` endpoints on ports 8080 and 8090. The optional TTS profile adds port 8081. The wake-word listener runs continuously in the foreground through Compose.
+The eye-model web UI is at `http://<pi-address>:8080/`; the default stack has `/health` endpoints on ports 8080 and 8090. The optional TTS profile adds port 8081. The launcher starts Compose in detached mode and returns after startup; services continue running after Ctrl+C or closing the terminal. Use `logs -f` above to follow logs; Ctrl+C then stops only the log viewer. Use `down` above to stop the stack.
 
 ## Configuration
 

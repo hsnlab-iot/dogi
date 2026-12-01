@@ -50,4 +50,4 @@ export AUDIO_GID
 
 docker compose -f "$SENSES_DIR/docker-compose.yaml" \
   --env-file "$SENSES_DIR/.env" \
-  up --build
+  up -d --build
