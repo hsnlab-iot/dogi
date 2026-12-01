@@ -76,32 +76,44 @@ def scale_wav(path: str, factor: float) -> str:
     return temp.name
 
 
+def play_wav(path: str) -> None:
+    play_file = path
+    try:
+        play_file = scale_wav(path, VOLUME)
+        print("device:", DEVICE)
+        print("volume:", VOLUME)
+        subprocess.run(["aplay", "-D", DEVICE, play_file], check=True)
+    finally:
+        if play_file != path:
+            os.unlink(play_file)
+
+
 def speak_text(prompt: str) -> None:
     audio = request_speech(prompt)
     temp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
     temp.write(audio)
     temp.close()
-
-    play_file = temp.name
     try:
-        play_file = scale_wav(temp.name, VOLUME)
         print("text:", prompt)
         print("server:", SERVER_URL)
-        print("device:", DEVICE)
-        print("volume:", VOLUME)
-        subprocess.run(["aplay", "-D", DEVICE, play_file], check=True)
+        play_wav(temp.name)
     finally:
         os.unlink(temp.name)
-        if play_file != temp.name:
-            os.unlink(play_file)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Ask a voice server to speak text")
-    parser.add_argument("prompt", nargs="+", help="Text to speak")
+    parser = argparse.ArgumentParser(description="Play a WAV file or ask a voice server to speak text")
+    parser.add_argument("--wav", help="Local WAV file to play without requesting TTS")
+    parser.add_argument("prompt", nargs="*", help="Text to speak")
     args = parser.parse_args()
-    prompt = " ".join(args.prompt)
-    speak_text(prompt)
+    if args.wav:
+        if args.prompt:
+            parser.error("--wav cannot be combined with a text prompt")
+        play_wav(args.wav)
+    elif args.prompt:
+        speak_text(" ".join(args.prompt))
+    else:
+        parser.error("provide a text prompt or --wav FILE")
 
 
 if __name__ == "__main__":

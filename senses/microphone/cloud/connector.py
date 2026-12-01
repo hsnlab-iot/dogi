@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Choose a robot-dog expression and reply from a transcript using Ollama."""
+"""Choose one robot-dog emotion from a transcript using Ollama."""
 
 import json
 import os
@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 DEFAULT_OLLAMA_URL = "http://10.6.6.20:11434"
 DEFAULT_OLLAMA_MODEL = "gemma4:e4b"
 DEFAULT_EXPRESSIONS_PATH = "/assets/eyes/eye_expressions.json"
+DEFAULT_BARKS_PATH = "/assets/barks/barks.json"
 
 
 def create_reaction(transcript):
@@ -32,30 +33,46 @@ def create_reaction(transcript):
     if not isinstance(expressions, dict) or not expressions:
         raise RuntimeError("Eye expression manifest has no usable 'eyes' entries")
 
+    barks_path = Path(os.getenv("BARKS_PATH", DEFAULT_BARKS_PATH))
+    try:
+        sounds = json.loads(barks_path.read_text(encoding="utf-8"))["sounds"]
+    except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
+        raise RuntimeError("Could not load bark manifest {}: {}".format(
+            barks_path, exc
+        )) from exc
+    if not isinstance(sounds, dict) or not sounds:
+        raise RuntimeError("Bark manifest has no usable 'sounds' entries")
+
     expression_catalog = [
-        {"name": name, "description": str(details.get("description", ""))}
+        {
+            "name": name,
+            "eyes": str(details.get("description", "")),
+            "bark": str(sounds[name].get("description", "")),
+        }
         for name, details in expressions.items()
         if isinstance(details, dict)
+        and isinstance(details.get("animation"), str)
+        and isinstance(sounds.get(name), dict)
+        and isinstance(sounds[name].get("file"), str)
     ]
     if not expression_catalog:
-        raise RuntimeError("Eye expression manifest contains no valid expression entries")
+        raise RuntimeError("Eye and bark manifests have no matching usable emotions")
 
     allowed_names = [item["name"] for item in expression_catalog]
     response_schema = {
         "type": "object",
         "properties": {
-            "eye_expression": {"type": "string", "enum": allowed_names},
-            "speech": {"type": "string"},
+            "emotion": {"type": "string", "enum": allowed_names},
         },
-        "required": ["eye_expression", "speech"],
+        "required": ["emotion"],
         "additionalProperties": False,
     }
     system_prompt = (
         "You are the personality controller for a friendly robot dog. "
-        "Read the Hungarian user transcript, choose the most fitting eye expression, "
-        "and write one short, natural reply in Hungarian. Do not claim that a real-world "
-        "action was completed. Return only JSON matching the supplied schema. "
-        "Available expressions: {}"
+        "Read the Hungarian user transcript and choose exactly one emotion for the "
+        "dog's reaction. The same emotion selects both its eyes and its bark. "
+        "Do not generate speech or explanations. Return only JSON matching the "
+        "supplied schema. Available emotions: {}"
     ).format(json.dumps(expression_catalog, ensure_ascii=False))
     payload = {
         "model": os.getenv("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL),
@@ -89,19 +106,16 @@ def create_reaction(transcript):
     try:
         content = result["message"]["content"]
         reaction = json.loads(content)
-        expression = reaction["eye_expression"]
-        speech = reaction["speech"]
+        emotion = reaction["emotion"]
     except (KeyError, TypeError, json.JSONDecodeError) as exc:
-        raise RuntimeError("Ollama did not return the required expression/speech JSON") from exc
+        raise RuntimeError("Ollama did not return the required emotion JSON") from exc
 
-    if expression not in expressions:
-        raise RuntimeError("Ollama selected an unknown eye expression: {!r}".format(expression))
-    if not isinstance(speech, str) or not speech.strip():
-        raise RuntimeError("Ollama returned empty speech")
-    if len(speech.strip()) > 240:
-        raise RuntimeError("Ollama speech is too long (maximum 240 characters)")
+    if set(reaction) != {"emotion"}:
+        raise RuntimeError("Ollama must return only one emotion field")
+    if not isinstance(emotion, str) or emotion not in allowed_names:
+        raise RuntimeError("Ollama selected an unknown emotion: {!r}".format(emotion))
 
-    return {"eye_expression": expression, "speech": speech.strip()}
+    return {"emotion": emotion}
 
 if __name__ == "__main__":
     print(json.dumps(create_reaction("Jó kutyus! Ugrik, hopp!"), ensure_ascii=False))

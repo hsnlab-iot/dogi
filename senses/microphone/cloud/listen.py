@@ -37,9 +37,10 @@ def parse_args():
     )
     parser.add_argument(
         "--wake-word", default=os.getenv(
-            "WAKE_WORD", "/models/openwakeword/hey_doggy_25000steps.onnx"
+            # "WAKE_WORD", "/models/openwakeword/hey_doggy_25000steps.onnx"
+            "WAKE_WORD", "hey_jarvis"
         ),
-        help="openWakeWord model name or ONNX path (default: robot's 25k Hey Doggy model)",
+        help="openWakeWord model name or ONNX path (default: hey_jarvis)",
     )
     parser.add_argument(
         "--threshold", type=float, default=float(os.getenv("WAKE_THRESHOLD", "0.5")),

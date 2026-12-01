@@ -5,11 +5,11 @@ The microphone service owns the listen-to-reaction path: ALSA capture, local wak
 ## Runtime Flow
 
 1. `listen.py` reads 16 kHz mono frames from the configured ALSA capture device.
-2. `openwakeword` evaluates the local `hey_doggy_25000steps.onnx` model. The default score threshold is `0.5`.
+2. `openwakeword` evaluates the model selected by `WAKE_WORD`. Compose defaults to `hey_jarvis`; a custom ONNX path is also supported. The default score threshold is `0.5`.
 3. After wake, the service calls `POST /wake` on the eye-model API and records one utterance. Recording ends after `0.8` seconds of silence, at an 8-second maximum; it waits up to 4 seconds for speech to start.
 4. Gemini uploads the WAV file for verbatim transcription, defaulting to Hungarian (`hu-HU`), then deletes the uploaded file.
-5. `connector.py` sends the transcript and allowed eye-expression names to Ollama's `/api/chat` endpoint. The structured response must contain only an allowed `eye_expression` and non-empty `speech` of at most 240 characters.
-6. `reaction_dispatch.py` loads the matching GIF from the expression manifest, posts it to the eye display, and launches `voice_client.py` to request and play the generated speech.
+5. `connector.py` sends the transcript and emotions shared by the eye and bark manifests to Ollama's `/api/chat` endpoint. The structured response contains exactly one field, such as `{"emotion": "happy"}`.
+6. `reaction_dispatch.py` uses that emotion to load the matching GIF and prerecorded WAV. It posts the GIF to the eye display and launches `voice_client.py --wav` to play the bark with `VOLUME` scaling. No speech is generated and no TTS server is required.
 7. The listener calls `/idle` to stop the wake animation and returns to wake-word detection.
 
 ## Configuration
@@ -19,7 +19,7 @@ The [`../.env.example`](../.env.example) template is used by Compose. Store your
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `MIC_ALSA_DEVICE` | `plughw:3,0` | ALSA input device inside the container |
-| `WAKE_WORD` | `/models/openwakeword/hey_doggy_25000steps.onnx` | Wake model path/name |
+| `WAKE_WORD` | `hey_jarvis` | Wake model path/name in Compose |
 | `STT_ENGINE` | `gemini` | Transcription backend (`gemini`, `google`, or `local`) |
 | `LANGUAGE` | `hu` | Spoken language |
 | `GEMINI_API_KEY` | Required by default | Gemini authentication |
@@ -28,7 +28,7 @@ The [`../.env.example`](../.env.example) template is used by Compose. Store your
 | `OLLAMA_MODEL` | `gemma4:e4b` | Ollama model for response JSON |
 | `VOICE_ALSA_DEVICE` | `plughw:CARD=MAX98357A,DEV=0` | ALSA output used by `voice_client.py` |
 
-The custom wake model is bind-mounted from `models/openwakeword/`. This mount is writable because openWakeWord downloads its required feature models (such as the embedding and melspectrogram models) into the same directory on first startup; the files persist on the host for subsequent starts. Eye assets are mounted read-only at `/assets/eyes`; the manifest is `eye_expressions.json`, and each `eyes.<name>.animation` path is relative to that directory.
+The custom wake model is bind-mounted from `models/openwakeword/`. This mount is writable because openWakeWord downloads its required feature models (such as the embedding and melspectrogram models) into the same directory on first startup; the files persist on the host for subsequent starts. Eye assets are mounted read-only at `/assets/eyes`; the manifest is `eye_expressions.json`, and each `eyes.<name>.animation` path is relative to that directory. Bark assets are mounted read-only at `/assets/barks`; `barks.json` maps the same emotion names under `sounds` to relative WAV paths in `file`. Standalone Python execution can override these manifest locations with `EYE_EXPRESSIONS_PATH` and `BARKS_PATH`.
 
 ## Run and Diagnose
 
@@ -39,7 +39,13 @@ sh ./senses/start-senses.sh
 docker compose -f senses/docker-compose.yaml --env-file senses/.env logs -f microphone
 ```
 
-Confirm the host's input device with `arecord -l`, then set `MIC_ALSA_DEVICE` in `senses/.env` if needed. If no transcript appears, inspect the microphone logs for wake-word detection, silence thresholds, API errors, and the selected STT engine. If a transcript appears but there is no response, check LAN access to `OLLAMA_URL`, the expression manifest mount, and the eye/speaker service health.
+Confirm the host's input device with `arecord -l`, then set `MIC_ALSA_DEVICE` in `senses/.env` if needed. If no transcript appears, inspect the microphone logs for wake-word detection, silence thresholds, API errors, and the selected STT engine. If a transcript appears but there is no response, check LAN access to `OLLAMA_URL`, both asset mounts, eye-display health, and ALSA playback through `VOICE_ALSA_DEVICE`.
+
+Run the hardware-independent reaction tests from the `dogi` root:
+
+```sh
+python -m unittest discover -s senses/microphone/cloud -p test_reactions.py -v
+```
 
 `STT_ENGINE=google` uses Google Cloud Speech-to-Text. `STT_ENGINE=local` requires `faster-whisper`, which is not part of the default cloud image dependencies; use the default Gemini engine with the supplied Compose configuration unless the image is extended for local Whisper.
 

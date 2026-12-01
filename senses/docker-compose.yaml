@@ -74,7 +74,7 @@ services:
     image: dogzilla-microphone
     environment:
       ALSA_DEVICE: ${MIC_ALSA_DEVICE:-plughw:3,0}
-      WAKE_WORD: /models/openwakeword/hey_doggy_25000steps.onnx
+      WAKE_WORD: ${WAKE_WORD:-hey_jarvis}
       STT_ENGINE: ${STT_ENGINE:-gemini}
       LANGUAGE: ${LANGUAGE:-hu}
       GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in dogi/senses/.env}
@@ -87,6 +87,7 @@ services:
       VOICE_ALSA_DEVICE: ${VOICE_ALSA_DEVICE:-plughw:CARD=MAX98357A,DEV=0}
       VOLUME: ${VOLUME:-0.10}
       EYE_EXPRESSIONS_PATH: /assets/eyes/eye_expressions.json
+      BARKS_PATH: /assets/barks/barks.json
       ROBOT_TOKEN: ${ROBOT_TOKEN:-}
     devices:
       - /dev/snd:/dev/snd
@@ -95,12 +96,11 @@ services:
     volumes:
       - ./microphone/models/openwakeword:/models/openwakeword
       - ./assets/eyes:/assets/eyes:ro
+      - ./assets/barks:/assets/barks:ro
     depends_on:
       eye-display:
         condition: service_healthy
       eye-model:
-        condition: service_healthy
-      voice-server:
         condition: service_healthy
     restart: unless-stopped
     init: true

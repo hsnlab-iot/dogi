@@ -1,27 +1,26 @@
 # Senses Stack
 
-The senses stack listens for the robot's wake word, transcribes one spoken request, chooses an eye expression and short reply, then displays and speaks the response. The stack is orchestrated by [`docker-compose.yaml`](docker-compose.yaml) in this directory.
+The senses stack listens for the robot's wake word, transcribes one spoken request, and chooses one emotion to display matching eyes and play a prerecorded bark. The stack is orchestrated by [`docker-compose.yaml`](docker-compose.yaml) in this directory.
 
 ## Request Flow
 
 ```mermaid
 flowchart LR
-    Mic[Microphone and Hey Doggy detector] -->|utterance audio| STT[Gemini transcription]
+    Mic[Microphone and wake-word detector] -->|utterance audio| STT[Gemini transcription]
     STT -->|Hungarian transcript| LLM[Ollama on LAN]
-    LLM -->|eye_expression and speech JSON| Dispatch[Reaction dispatcher]
+    LLM -->|emotion JSON| Dispatch[Reaction dispatcher]
     Dispatch -->|GIF bytes| Display[Eye display on port 8090]
-    Dispatch -->|text request| Voice[Voice server on port 8081]
-    Voice -->|WAV response| Client[voice_client.py]
+    Dispatch -->|matching local WAV| Client[voice_client.py]
     Client -->|ALSA playback| Speaker[Speaker]
     Mic -->|wake and idle| EyeModel[Eye-model API on port 8080]
     EyeModel -->|wake animation frames| Display
 ```
 
-1. The microphone service reads audio from ALSA and detects the local `hey_doggy_25000steps.onnx` openWakeWord model.
+1. The microphone service reads audio from ALSA and detects the model selected by `WAKE_WORD` (Compose defaults to `hey_jarvis`; a custom ONNX path is also supported).
 2. On wake, it triggers the eye-model API's `/wake` endpoint and captures one utterance. Silence ends capture; the current defaults allow up to 8 seconds of speech and wait up to 4 seconds for speech to begin.
 3. Gemini transcribes the audio. The default language is Hungarian (`hu` / `hu-HU`), and the uploaded audio file is deleted after transcription.
-4. The connector sends the transcript and the available eye-expression catalog to Ollama. The response is constrained to `eye_expression` and `speech` JSON fields.
-5. The dispatcher loads the selected GIF from the eye assets manifest and posts it to the SPI display service. It also runs `voice_client.py`, which asks the voice server for WAV audio and plays it through ALSA.
+4. The connector sends the transcript and emotions available in both manifests to Ollama. The response contains only one field, for example `{"emotion": "happy"}`; no speech is generated.
+5. The dispatcher uses the same emotion key in `assets/eyes/eye_expressions.json` and `assets/barks/barks.json`. It posts the selected GIF to the SPI display service, then runs `voice_client.py --wav` to play the matching local WAV through ALSA at the configured `VOLUME`.
 6. The eye-model API's `/idle` endpoint stops its wake animation after the utterance flow.
 
 ## Services
@@ -31,9 +30,9 @@ flowchart LR
 | `microphone` | Wake-word detection, recording, transcription, Ollama request, reaction dispatch | - |
 | `eye-model` | Wake/idle animation controller and optional eye-generation API | 8080 |
 | `eye-display` | Physical SPI/GPIO display; accepts GIF or image data at `/display` | 8090 |
-| `voice-server` | Converts text into WAV audio at `/speak` | 8081 |
+| `voice-server` | Optional text-to-speech API at `/speak`; not used by emotion reactions | 8081 |
 
-The microphone container also runs the voice client for playback. It receives `/dev/snd` and uses `VOICE_ALSA_DEVICE`; the voice server generates audio but does not play it itself.
+The microphone container also runs the voice client for playback. It receives `/dev/snd` and uses `VOICE_ALSA_DEVICE`. Emotion reactions do not call or depend on the voice server.
 
 ## Start and Stop
 
@@ -66,8 +65,10 @@ The [`.env.example`](.env.example) in this directory lists supported overrides. 
 | `GEMINI_MODEL` | `gemini-3.5-transcribe` | Microphone transcription |
 | `OLLAMA_URL` | `http://10.6.6.20:11434` | Reaction generation |
 | `OLLAMA_MODEL` | `gemma4:e4b` | Reaction generation |
+| `WAKE_WORD` | `hey_jarvis` | Wake model name or custom ONNX path |
 | `MIC_ALSA_DEVICE` | `plughw:3,0` | Microphone capture |
-| `VOICE_ALSA_DEVICE` | `plughw:CARD=MAX98357A,DEV=0` | Reply playback |
+| `VOICE_ALSA_DEVICE` | `plughw:CARD=MAX98357A,DEV=0` | Bark playback |
+| `VOLUME` | `0.10` | WAV amplitude multiplier |
 | `TTS_API_URL` | Empty; use local `espeak-ng` | Voice generation |
 | `ROBOT_TOKEN` | Empty; authentication disabled | Voice server/client shared token |
 

@@ -26,4 +26,5 @@ docker run --rm -it \
   -e ROBOT_TOKEN \
   -v "$SCRIPT_DIR/models/openwakeword:/models/openwakeword" \
   -v "$SCRIPT_DIR/../assets/eyes:/assets/eyes:ro" \
+  -v "$SCRIPT_DIR/../assets/barks:/assets/barks:ro" \
   pi-voice-cloud
