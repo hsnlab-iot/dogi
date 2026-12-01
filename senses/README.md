@@ -25,6 +25,8 @@ flowchart LR
 
 After recording an utterance, the microphone releases its ALSA capture device until processing and bark playback finish. This avoids simultaneous capture/playback on the shared I2S interface and stale capture buffering during network waits. Ollama thinking is disabled for emotion selection, generation is limited to 64 tokens, and the HTTP socket timeout is configurable with `OLLAMA_TIMEOUT` (default: 180 seconds).
 
+If no speech is detected after wake, or transcription produces no text, the display switches to the static waiting eye without playing a bark. It remains visible until the next display update.
+
 ## Services
 
 | Compose service | Purpose | Host port |

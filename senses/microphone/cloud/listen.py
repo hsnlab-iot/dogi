@@ -17,7 +17,7 @@ import wave
 
 import numpy as np
 from connector import create_reaction
-from reaction_dispatch import dispatch_reaction
+from reaction_dispatch import dispatch_reaction, display_waiting
 
 SAMPLE_RATE = 16000
 FRAME_SAMPLES = 1280
@@ -375,6 +375,7 @@ def main():
 
             print("Wake word detected; listening...", flush=True)
             wake_active = animate_wake
+            no_speech = False
             if animate_wake:
                 notify_eye(args.eye_url, "wake", args.eye_timeout)
             try:
@@ -387,6 +388,7 @@ def main():
                 )
                 if not audio_bytes:
                     print("No speech detected.", flush=True)
+                    no_speech = True
                 else:
                     stop_capture(capture)
                     capture = None
@@ -402,6 +404,7 @@ def main():
                             )
                         else:
                             transcript = transcribe_local(temp_path, whisper_model, args.language)
+                        transcript = transcript.strip()
                         print("Transcript: {}".format(transcript or "(no speech recognized)"), flush=True)
                         if transcript:
                             try:
@@ -418,11 +421,15 @@ def main():
                                 dispatch_reaction(reaction)
                             except (RuntimeError, ValueError) as exc:
                                 print("Could not create Dogi response: {}".format(exc), flush=True)
+                        else:
+                            no_speech = True
                     finally:
                         temp_path.unlink(missing_ok=True)
             finally:
                 if wake_active:
                     notify_eye(args.eye_url, "idle", args.eye_timeout)
+                if no_speech:
+                    display_waiting()
                 detector.reset()
 
             if args.once:

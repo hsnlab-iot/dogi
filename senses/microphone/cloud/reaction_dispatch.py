@@ -13,16 +13,17 @@ DEFAULT_EXPRESSIONS_PATH = "/assets/eyes/eye_expressions.json"
 DEFAULT_BARKS_PATH = "/assets/barks/barks.json"
 
 
-def display_expression(expression, display_url, timeout):
+def display_expression(expression, display_url, timeout, *, animated=True):
     manifest_path = Path(
         os.getenv("EYE_EXPRESSIONS_PATH", DEFAULT_EXPRESSIONS_PATH)
     )
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        animation = manifest["eyes"][expression]["animation"]
+        asset_key = "animation" if animated else "still"
+        animation = manifest["eyes"][expression][asset_key]
     except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
         raise RuntimeError(
-            "Could not find animation for expression {!r}: {}".format(expression, exc)
+            "Could not find eye asset for expression {!r}: {}".format(expression, exc)
         ) from exc
 
     asset_root = manifest_path.parent.resolve()
@@ -37,7 +38,7 @@ def display_expression(expression, display_url, timeout):
     request = Request(
         display_url.rstrip("/") + "/display",
         data=image_data,
-        headers={"Content-Type": "image/gif"},
+        headers={"Content-Type": "image/gif" if animated else "image/png"},
         method="POST",
     )
     try:
@@ -45,6 +46,18 @@ def display_expression(expression, display_url, timeout):
             print("Eye expression {!r}: HTTP {}".format(expression, response.status), flush=True)
     except (HTTPError, URLError, TimeoutError, OSError) as exc:
         raise RuntimeError("Could not display eye expression: {}".format(exc)) from exc
+
+
+def display_waiting():
+    display_url = os.getenv("EYE_DISPLAY_URL", "http://192.168.1.248:8090").strip()
+    try:
+        if display_url:
+            display_expression(
+                "waiting", display_url, float(os.getenv("EYE_DISPLAY_TIMEOUT", "5")),
+                animated=False,
+            )
+    except (RuntimeError, ValueError) as exc:
+        print("Could not display static waiting eye: {}".format(exc), flush=True)
 
 
 def play_bark(emotion):

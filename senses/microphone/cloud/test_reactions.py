@@ -184,6 +184,21 @@ class ReactionTests(unittest.TestCase):
         self.assertEqual(command[-2], "--wav")
         self.assertEqual(Path(command[-1]), ASSETS / "barks" / "wav" / "bark_happy.wav")
 
+    def test_static_waiting_uses_png_without_playing_bark(self):
+        response = MagicMock()
+        response.__enter__.return_value.status = 200
+        with patch.object(reaction_dispatch, "urlopen", return_value=response) as request:
+            with patch.object(reaction_dispatch, "play_bark") as bark:
+                reaction_dispatch.display_waiting()
+        sent = request.call_args.args[0]
+        self.assertEqual(sent.get_header("Content-type"), "image/png")
+        self.assertEqual(sent.data, (ASSETS / "eyes" / "png" / "eye_waiting.png").read_bytes())
+        bark.assert_not_called()
+
+    def test_static_waiting_failure_is_nonfatal(self):
+        with patch.object(reaction_dispatch, "display_expression", side_effect=RuntimeError("offline")):
+            reaction_dispatch.display_waiting()
+
     def test_display_failure_does_not_suppress_bark(self):
         with patch.object(reaction_dispatch, "display_expression", side_effect=RuntimeError("offline")):
             with patch.object(reaction_dispatch, "play_bark") as playback:
@@ -250,6 +265,7 @@ class ListenerLifecycleTests(unittest.TestCase):
             transcribe_gemini=MagicMock(side_effect=lambda *args: self.during_processing("transcribe", "Good dog!")),
             create_reaction=self.ollama,
             dispatch_reaction=MagicMock(side_effect=lambda *args: self.during_processing("dispatch", None)),
+            display_waiting=MagicMock(side_effect=lambda: self.events.append("static_waiting")),
         )
         functions.start()
         self.addCleanup(functions.stop)
@@ -287,11 +303,25 @@ class ListenerLifecycleTests(unittest.TestCase):
         self.assertEqual(self.events, ["wake", "capture", "transcribe", "idle"])
         self.detector.reset.assert_called_once()
 
-    def test_no_speech_still_stops_animation(self):
+    def test_no_speech_replaces_animation_with_static_waiting(self):
         self.recording.side_effect = lambda *args: self.events.append("capture") or b""
         listen.main()
-        self.assertEqual(self.events, ["wake", "capture", "idle"])
+        self.assertEqual(self.events, ["wake", "capture", "idle", "static_waiting"])
         self.ollama.assert_not_called()
+        listen.dispatch_reaction.assert_not_called()
+
+    def test_empty_transcript_shows_static_waiting_without_bark(self):
+        listen.transcribe_gemini.side_effect = lambda *args: self.during_processing("transcribe", "   ")
+        listen.main()
+        self.assertEqual(self.events, ["wake", "capture", "transcribe", "idle", "static_waiting"])
+        self.ollama.assert_not_called()
+        listen.dispatch_reaction.assert_not_called()
+
+    def test_no_speech_shows_static_waiting_with_wake_animation_disabled(self):
+        self.recording.side_effect = lambda *args: self.events.append("capture") or b""
+        with patch.dict(os.environ, {"EYE_WAKE_ANIMATION": "0"}):
+            listen.main()
+        self.assertEqual(self.events, ["capture", "static_waiting"])
 
     def test_capture_restarts_after_playback(self):
         arguments = listen.parse_args()
