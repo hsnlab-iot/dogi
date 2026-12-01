@@ -287,7 +287,11 @@ def transcribe_gemini(path, language, model_name):
         audio_file = client.files.upload(file=str(path))
         interaction = client.interactions.create(
             model=model_name,
-            input=[audio_file],
+            input=[{
+                "type": "audio",
+                "uri": audio_file.uri,
+                "mime_type": audio_file.mime_type or "audio/wav",
+            }],
             generation_config={
                 "transcription_config": {
                     "language_codes": [language_code],

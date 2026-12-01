@@ -1,6 +1,8 @@
 import importlib.util
 import json
 import os
+import sys
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -14,6 +16,10 @@ VOICE_CLIENT_PATH = ASSETS.parent / "speaker" / "text-to-bark" / "voice_client.p
 VOICE_CLIENT_SPEC = importlib.util.spec_from_file_location("voice_client", VOICE_CLIENT_PATH)
 voice_client = importlib.util.module_from_spec(VOICE_CLIENT_SPEC)
 VOICE_CLIENT_SPEC.loader.exec_module(voice_client)
+LISTEN_SPEC = importlib.util.spec_from_file_location("listen", Path(__file__).with_name("listen.py"))
+listen = importlib.util.module_from_spec(LISTEN_SPEC)
+with patch.dict(sys.modules, {"numpy": MagicMock()}):
+    LISTEN_SPEC.loader.exec_module(listen)
 
 
 class ReactionTests(unittest.TestCase):
@@ -129,6 +135,62 @@ class ReactionTests(unittest.TestCase):
         tts.assert_called_once_with("Hello")
         playback.assert_called_once()
         self.assertFalse(Path(playback.call_args.args[0]).exists())
+
+
+class GeminiTranscriptionTests(unittest.TestCase):
+    def setUp(self):
+        self.genai = types.ModuleType("google.genai")
+        self.genai.Client = MagicMock()
+        self.client = self.genai.Client.return_value
+        self.audio = types.SimpleNamespace(
+            name="files/test-audio",
+            uri="https://generativelanguage.googleapis.com/v1beta/files/test-audio",
+            mime_type="audio/wav",
+        )
+        self.client.files.upload.return_value = self.audio
+        self.client.interactions.create.return_value.output_text = " Good dog! "
+        google = types.ModuleType("google")
+        google.genai = self.genai
+        modules = patch.dict(sys.modules, {"google": google, "google.genai": self.genai})
+        modules.start()
+        self.addCleanup(modules.stop)
+        environment = patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"})
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def test_sends_typed_audio_input_and_deletes_upload(self):
+        self.assertEqual(listen.transcribe_gemini("speech.wav", "hu", "gemini-3.5-transcribe"), "Good dog!")
+        self.client.interactions.create.assert_called_once_with(
+            model="gemini-3.5-transcribe",
+            input=[{"type": "audio", "uri": self.audio.uri, "mime_type": "audio/wav"}],
+            generation_config={"transcription_config": {
+                "language_codes": ["hu-HU"], "mode": {"type": "verbatim"},
+            }},
+        )
+        self.client.files.delete.assert_called_once_with(name=self.audio.name)
+        self.client.close.assert_called_once()
+
+    def test_failed_request_still_deletes_upload_and_closes(self):
+        self.client.interactions.create.side_effect = RuntimeError("rejected")
+        with self.assertRaisesRegex(RuntimeError, "rejected"):
+            listen.transcribe_gemini("speech.wav", "hu", "gemini-3.5-transcribe")
+        self.client.files.delete.assert_called_once_with(name=self.audio.name)
+        self.client.close.assert_called_once()
+
+    def test_failed_upload_closes_without_deleting(self):
+        self.client.files.upload.side_effect = RuntimeError("upload failed")
+        with self.assertRaisesRegex(RuntimeError, "upload failed"):
+            listen.transcribe_gemini("speech.wav", "hu", "gemini-3.5-transcribe")
+        self.client.interactions.create.assert_not_called()
+        self.client.files.delete.assert_not_called()
+        self.client.close.assert_called_once()
+
+    def test_missing_mime_type_defaults_to_wav(self):
+        self.audio.mime_type = None
+        listen.transcribe_gemini("speech.wav", "en-GB", "gemini-3.5-transcribe")
+        arguments = self.client.interactions.create.call_args.kwargs
+        self.assertEqual(arguments["input"][0]["mime_type"], "audio/wav")
+        self.assertEqual(arguments["generation_config"]["transcription_config"]["language_codes"], ["en-GB"])
 
 
 if __name__ == "__main__":
