@@ -24,6 +24,8 @@ The microphone's reaction dispatcher reads the selected animation and sends the 
 | `/idle` | POST | Stop the wake animation |
 | `/generate` | POST | Generate a prompt-based image and optionally forward it to the physical display |
 
+`/idle` signals the animation to stop and waits for any in-flight display request to finish. It does not cancel the HTTP request midway through the display server's response. Frame delays are interruptible, so stopping does not wait for the rest of the animation loop.
+
 `/generate` accepts a JSON object with `prompt`; optional fields include `mode` (`local` or `remote`), `pi_display_url`, and remote provider settings. The default remote provider can fall back to a local procedural rendering if generation fails. See [`eye_modelv2/README.md`](eye_modelv2/README.md) for provider-specific details.
 
 ### Physical display (`8090`)

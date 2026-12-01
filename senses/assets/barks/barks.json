@@ -1,0 +1,83 @@
+{
+  "format": {
+    "container": "wav",
+    "sample_rate": 22050,
+    "bits": 16,
+    "channels": 1
+  },
+  "usage": "Play the file under the same name as the eye, e.g. eye 'waiting' with sound 'waiting'.",
+  "sounds": {
+    "neutral": {
+      "file": "wav/bark_neutral.wav",
+      "duration_s": 4.5,
+      "eye_animation": "eye_neutral.gif",
+      "description": "Three standard woofs"
+    },
+    "happy": {
+      "file": "wav/bark_happy.wav",
+      "duration_s": 4.5,
+      "eye_animation": "eye_happy.gif",
+      "description": "Four bursts of cheerful barks"
+    },
+    "sad": {
+      "file": "wav/bark_sad.wav",
+      "duration_s": 4.5,
+      "eye_animation": "eye_sad.gif",
+      "description": "Two long, falling whines"
+    },
+    "angry": {
+      "file": "wav/bark_angry.wav",
+      "duration_s": 4.5,
+      "eye_animation": "eye_angry.gif",
+      "description": "Three low growls"
+    },
+    "surprised": {
+      "file": "wav/bark_surprised.wav",
+      "duration_s": 4.5,
+      "eye_animation": "eye_surprised.gif",
+      "description": "Quick triple bark, then a late one"
+    },
+    "sleepy": {
+      "file": "wav/bark_sleepy.wav",
+      "duration_s": 4.5,
+      "eye_animation": "eye_sleepy.gif",
+      "description": "Two soft, drawn-out woofs"
+    },
+    "wink": {
+      "file": "wav/bark_wink.wav",
+      "duration_s": 4.5,
+      "eye_animation": "eye_wink.gif",
+      "description": "Four pairs of playful yips"
+    },
+    "love": {
+      "file": "wav/bark_love.wav",
+      "duration_s": 4.5,
+      "eye_animation": "eye_love.gif",
+      "description": "Two soft, rising happy whines"
+    },
+    "excited": {
+      "file": "wav/bark_excited.wav",
+      "duration_s": 4.5,
+      "eye_animation": "eye_excited.gif",
+      "description": "Rapid excited barking"
+    },
+    "thinking": {
+      "file": "wav/bark_thinking.wav",
+      "duration_s": 4.5,
+      "eye_animation": "eye_thinking.gif",
+      "description": "Questioning grumble, a short ruff, then a longer grumble"
+    },
+    "scared": {
+      "file": "wav/bark_scared.wav",
+      "duration_s": 4.5,
+      "eye_animation": "eye_scared.gif",
+      "description": "Four bursts of high yelps"
+    },
+    "waiting": {
+      "file": "wav/bark_waiting.wav",
+      "duration_s": 4.5,
+      "eye_animation": "eye_waiting.gif",
+      "description": "Three pairs of alert barks, pausing to listen"
+    }
+  }
+}
