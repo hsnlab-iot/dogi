@@ -70,6 +70,24 @@ class ReactionTests(unittest.TestCase):
         self.assertIn("Respect negation", messages[0]["content"])
         self.assertIn("not as a generic friendly default", messages[0]["content"])
 
+    def test_context_examples_cover_emotions_without_direct_requests(self):
+        transcript = "Tell me how you would react to this situation."
+        with patch.object(OpenerDirector, "open", return_value=self.response({"emotion": "happy"})) as request:
+            connector.create_reaction(transcript)
+        payload = json.loads(request.call_args.args[0].data)
+        messages = payload["messages"]
+        examples = {
+            user["content"]: json.loads(assistant["content"])["emotion"]
+            for user, assistant in zip(messages[1:-1:2], messages[2:-1:2])
+        }
+        self.assertEqual(examples["Elfogyott a jutifalat, \u00e9s a bolt is bez\u00e1rt."], "sad")
+        self.assertEqual(examples["A post\u00e1s ma neked hozott fizet\u00e9st!"], "surprised")
+        self.assertEqual(examples["Ha el\u00e1sol egy kekszet, kin\u0151 bel\u0151le egy kekszfa?"], "thinking")
+        self.assertEqual(set(examples.values()), set(payload["format"]["properties"]["emotion"]["enum"]))
+        self.assertIn("even when no emotion word is spoken", messages[0]["content"])
+        self.assertIn("interpret the whole transcript", messages[0]["content"])
+        self.assertEqual(messages[-1], {"role": "user", "content": transcript})
+
     def test_ollama_timeout_is_configurable_and_identified(self):
         with patch.dict(os.environ, {"OLLAMA_TIMEOUT": "123"}):
             with patch.object(OpenerDirector, "open", side_effect=TimeoutError()) as request:

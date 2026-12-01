@@ -76,9 +76,18 @@ def create_reaction(transcript):
         "means sleepy, not happy; being called sad means sad, not a cheerful attempt to comfort. "
         "Respect negation: do not select an emotion the user explicitly denies. "
         "For multiple cues, prefer the last explicit positive request. "
-        "Only when there is no explicit emotion cue, infer a fitting reaction from context. "
+        "Otherwise infer the intended reaction from the situation, implied meaning, and humor, "
+        "even when no emotion word is spoken. Treat playful fictional situations as roleplay, "
+        "not as factual claims to correct. Choose how the dog would feel in that situation. "
+        "Rewards or praise suggest happy; losing a treat suggests sad; an unfair intrusion "
+        "suggests angry; an unexpected absurd event suggests surprised; exhaustion or bedtime "
+        "suggests sleepy; a shared secret suggests wink; affection suggests love; an upcoming "
+        "walk or game suggests excited; a puzzle suggests thinking; a looming vacuum cleaner "
+        "suggests scared; a delayed reward or being told to stay suggests waiting. "
+        "These are contextual examples, not keyword rules: interpret the whole transcript. "
         "Use happy for praise or joy, not as a generic friendly default. "
-        "Use neutral when there is no clear emotional signal. "
+        "Use neutral only for genuinely matter-of-fact input without a meaningful emotional "
+        "situation, not merely because the user did not name an emotion. "
         "Never select a name outside the supplied schema. "
         "Do not generate speech or explanations. Return only JSON matching the "
         "supplied schema. Available emotions: {}"
@@ -88,14 +97,17 @@ def create_reaction(transcript):
         ("Be sleepy", "sleepy"),
         ("Szomorú vagyok", "sad"),
         ("Légy mérges!", "angry"),
-        ("Félek a vihartól", "scared"),
-        ("Ez aztán meglepetés!", "surprised"),
-        ("Jó kutyus, ügyes vagy!", "happy"),
-        ("Szeretlek", "love"),
-        ("Játsszunk, indulás!", "excited"),
-        ("Gondolkodj el rajta", "thinking"),
-        ("Várj rám", "waiting"),
-        ("Kacsints!", "wink"),
+        ("Megszavaztak a hónap legjobb kutyájának!", "happy"),
+        ("Elfogyott a jutifalat, és a bolt is bezárt.", "sad"),
+        ("A macska elfoglalta a fekhelyedet, és még lakbért is kér.", "angry"),
+        ("A postás ma neked hozott fizetést!", "surprised"),
+        ("Egész nap labdát kergettél, már a szemedet sem bírod nyitva tartani.", "sleepy"),
+        ("Tudom, ki tüntette el a zoknit, de köztünk marad.", "wink"),
+        ("Te vagy a legjobb barátom, gyere ide egy nagy ölelésre!", "love"),
+        ("Elő a pórázzal, indulunk a parkba labdázni!", "excited"),
+        ("Ha elásol egy kekszet, kinő belőle egy kekszfa?", "thinking"),
+        ("A porszívó megtanulta a nevedet, és téged keres.", "scared"),
+        ("A jutifalat még töltődik: kilencvenkilenc százalék. Maradj itt.", "waiting"),
         ("What time is it?", "neutral"),
         ("Don't be sleepy. Be happy instead.", "happy"),
     ]
